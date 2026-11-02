@@ -1,0 +1,313 @@
+% 15-888 Computational Game Solving (Fall 2026) -- Project proposal
+% Self-contained: compile with pdflatex (run twice for citations), e.g.
+%   latexmk -pdf proposal.tex
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathpazo}
+\linespread{1.05}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[round]{natbib}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{xurl}
+\urlstyle{same}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!55!black]{hyperref}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=0.25em,topsep=0.25em}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% Colours for the timeline figure
+\definecolor{accent}{RGB}{37,99,235}
+\colorlet{gridgray}{black!12}
+\colorlet{axisgray}{black!45}
+\colorlet{barstroke}{black!40}
+\colorlet{barfill}{black!6}
+\colorlet{labelgray}{black!60}
+
+% Timeline helpers: \ganttbar{row}{start day}{end day}{date words}
+\newcommand{\ganttbar}[4]{%
+  \draw[barstroke, fill=barfill, rounded corners=2.5pt] (#2,#1-0.22) rectangle (#3,#1+0.22);
+  \node[anchor=west, font=\footnotesize, text=labelgray, fill=white, inner sep=1pt] at (#3+0.6,#1) {#4};}
+% \milestone[colour]{row}{day}{date words}
+\newcommand{\milestone}[4][barstroke]{%
+  \node[diamond, fill=#1, inner sep=0pt, minimum size=7pt] at (#3,#2) {};
+  \node[anchor=west, font=\footnotesize, text=labelgray, fill=white, inner sep=1pt] at (#3+1.0,#2) {#4};}
+
+\title{\textbf{Information Abstraction for\\Memory-Bounded Context-Model Compression}\\[0.4em]
+  \large 15-888 Computational Game Solving --- Project Proposal}
+\author{Roy Huang (rghuang)}
+\date{October 9, 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Summary}
+
+Context-model compressors such as PPM and CTW keep statistics for every context they have seen (a context is the last few bytes), so their memory grows with the input. The standard remedies shorten contexts, prune them so they fall back on their parent, or hash them so that arbitrary contexts collide. None merges two contexts because they are similar. Poker solvers face a similar blow-up in the number of situations they must plan for and handle it with abstraction: they group similar situations, wherever they sit in the game tree, so that each group shares one strategy. This project ports that step to compression. Contexts with similar next-byte statistics share one count table, whether or not they are related in the trie. The project compares three ways to decide when two contexts are similar, including the Earth Mover's Distance used in poker, and measures memory against compression on standard benchmarks. The deliverable is a memory--compression curve per method and dataset.
+
+\paragraph{Where feedback would help most.}
+\begin{itemize}
+%   \item A merge saves one count table but keeps the trie node (Section~\ref{sec:similar}). Is that enough to compete with pruning, which removes the node, or should the memory layout be designed around merging from the start?
+  \item Is the Earth Mover's Distance a fair stand-in for game-abstraction distances here, and what distance between bytes should it use (Section~\ref{sec:similar})?
+  \item Which clustering method from the abstraction lectures fits an online setting, where the partition is recomputed from past data as new contexts arrive and must be cheap enough to run inside the encoder (Section~\ref{sec:group})?
+  \item Overall, is the scope of the project reasonable?
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Motivation and problem}
+\label{sec:motivation}
+
+Context-model compressors such as PPM \citep{cleary1984} and CTW \citep{willems1995} predict each byte from the bytes just before it, called its context. They keep next-symbol statistics for every context seen so far, up to some maximum length~$D$, and an arithmetic coder turns each prediction into bits: a byte predicted with probability~$p$ costs about $-\log_2 p$ bits, so better predictions mean smaller output. Their memory grows with the input. Each new byte can add up to $D$ new contexts, so after $n$ bytes the context tree can hold about $nD$ nodes (never more than the roughly $256^D$ possible contexts), and CTW's storage is linear in the input length \citep{willems1995}. Memory therefore limits how far these models scale: with memory linear in the input, arbitrarily long inputs cannot be modeled on a fixed machine \citep{bartlett2010}.
+
+Practical compressors bound memory with simple rules \citep{mahoney2013}. PPMd discards its context tree and starts over when memory runs out, or optionally prunes low-count contexts. The reference CTW implementation stops adding contexts once its tree is full. PAQ-family context mixers keep statistics in fixed-size hash tables, where low-count entries are overwritten and undetected collisions make unrelated contexts share statistics. \citet{bartlett2010} bound the memory of a related Bayesian model by deleting leaf contexts, either at random or greedily, choosing the deletion that least lowers the likelihood of the data seen so far. Greedy deletion does weigh what it discards by code length, but a deleted context can only fall back on its parent.
+
+Deep contexts also suffer from context dilution: each is seen too rarely to estimate well. Merging contexts with similar statistics addresses both problems at once. Compression calls this context quantization; it chooses merges by their code length \citep{forchhammer2007} and has mostly been applied to image coding. The closest work on text, suffix-tree pruning \citep{begleiter2004}, can likewise only fold a context into its parent. Class-based $n$-grams \citep{brown1992} merge words into classes without that restriction, but for word-level language models rather than inside a compressor.
+
+The question is whether the abstraction methods built for large games, imperfect-recall grouping and EMD-based clustering in particular, trade memory for compression better, on byte-level text, than depth limits, pruning, or hashing.
+
+%----------------------------------------------------------------------
+\section{Goals and research questions}
+\label{sec:goals}
+
+The goal is to find out whether grouping contexts the way poker solvers group information sets beats the standard ways of saving memory. Three questions make this concrete:
+
+\begin{enumerate}[label=RQ\arabic*., leftmargin=*, align=left]
+  \item At equal memory, does grouping similar contexts compress better than shorter contexts, pruning (rare contexts first, or greedily by code length as in \citealt{bartlett2010}), or hashing?
+  \item Which similarity measure groups best: the Earth Mover's Distance from poker, the bits a merge costs, or $L_1$ distance between next-byte distributions?
+  \item On small files most contexts are seen too rarely to learn from. PPM's escape and CTW's mixing already let a context borrow from its ancestors; does sharing with unrelated contexts improve compression beyond that, even with no memory limit?
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\section{Connection to the course}
+\label{sec:analogy}
+
+A context-tree predictor is a one-player extensive-form game against nature. Nature draws each byte; at each node the player chooses a distribution over the next byte; the payoff is $\log_2$ of the probability assigned to the byte that arrives, so maximizing payoff is minimizing code length. The nodes are the player's information sets, since a context is exactly the set of histories the model does not distinguish, and the best response to a known source is its conditional distribution. Solving this game is easy. Storing it is not: the number of information sets grows with the input, which is the same obstacle that forces poker solvers to abstract before they solve \citep{sandholm2015}.
+
+Three parts of the abstraction toolkit from the course carry over directly.
+\begin{enumerate}[leftmargin=*]
+  \item Imperfect recall. A depth-$D$ context already forgets everything before the last $D$ bytes. Grouping contexts from different branches of the trie is a further imperfect-recall abstraction, and it is what lets unrelated contexts share statistics, which none of the memory bounds in Section~\ref{sec:motivation} allow.
+  \item Distribution-based similarity. Poker abstraction clusters hands by the Earth Mover's Distance between their equity or next-round distributions \citep{ganzfried2014}. The counterpart here is EMD between next-byte distributions, which Section~\ref{sec:similar} compares against the exact merge cost.
+  \item Lossless merging. GameShrink merges information sets that are strategically identical \citep{gilpin2007}. The counterpart merges contexts with identical next-byte distributions; lossy grouping relaxes this.
+\end{enumerate}
+
+Two things differ, and both make compression a useful testbed rather than a loose analogy. First, there is no adversary, so the loss from an abstraction is not an exploitability gap to be bounded \citep{kroer2016} but exactly the extra bits spent, computable from counts. That allows a direct comparison between a proxy such as EMD and the true objective, which poker cannot do cheaply. Second, the abstraction cannot be computed once, offline: the decoder must rebuild the same grouping from bytes it has already decoded, so grouping runs online from past data only, and merges are permanent because pooled counts cannot be separated.
+
+%----------------------------------------------------------------------
+\section{Approach}
+
+The approach has three steps, under two constraints that apply throughout. The similarity measure and clustering method stay open until the abstraction lectures on Oct 19--21 \citep{course2026}.
+
+\subsection{Build a baseline compressor}
+
+Write a byte-level PPM-style compressor in Rust: when the longest context has not seen the next byte, it escapes to a shorter context. Its predictions feed an arithmetic coder. Every method runs inside this same compressor, so methods differ only in which statistics they keep.
+
+\subsection{Define when two contexts are similar}
+\label{sec:similar}
+
+Merging two contexts means they share one count table. How much that saves depends on the node layout. A trie node holds a key, links to its children, and a count table with one entry per byte seen in that context. A merge removes the table and keeps the node, so it saves most on frequent contexts with many distinct successors and least on deep contexts seen once or twice, whose tables hold one or two entries. Those deep contexts are also the most numerous. Pruning removes the whole node, so on raw memory grouping starts at a disadvantage; the hypothesis is that it gives up less compression per byte saved. The first measurement once the baseline exists is a breakdown of memory into keys, links, and tables, to check whether tables are a large enough share for that hypothesis to matter.
+
+A merge can also make predictions worse, so each candidate merge needs a score. The project compares three:
+\begin{enumerate}[leftmargin=*]
+  \item Merge cost in bits: how many extra bits the data seen so far would have cost if the two contexts had shared counts. Unlike a distance, it can be negative: for rarely seen contexts, sharing counts can save bits, which is what RQ3 tests.
+  \item Earth Mover's Distance between the two next-byte distributions, as in poker abstraction \citep{ganzfried2014}. EMD needs a distance between bytes, which text lacks. Two candidates are a byte-class distance (letter, digit, punctuation, whitespace, other) and the $L_1$ distance between the two bytes' own successor distributions; part of the work is testing these.
+  \item $L_1$ distance between the two next-byte distributions, as a baseline that ignores which bytes differ.
+\end{enumerate}
+
+Since the merge cost is the quantity the compressor minimizes, the other two need a justification. The merge cost is computed from past counts, and for rare contexts those are a handful of samples: two contexts can look identical after three bytes each and differ after thirty. EMD and $L_1$ compare the shape of the two distributions rather than the bits already spent, so they may transfer better to bytes not yet seen. Potential-aware abstraction makes a similar choice when it clusters on distributions over future rounds rather than on current equity alone \citep{ganzfried2014}. RQ2 tests whether the choice pays off here.
+
+\subsection{Group similar contexts}
+\label{sec:group}
+
+At fixed points in the file, the compressor groups similar contexts with a clustering method used in game abstraction, such as $k$-means \citep{ganzfried2014}, and lets each group share one count table. A pass runs over the contexts that exist at that point; contexts created afterwards keep their own tables until the next pass. Because merges are permanent, each pass can only coarsen the previous partition. The number of groups trades memory against compression and will be varied to trace the whole curve.
+
+Cost is the main engineering risk. A pass may see millions of contexts, and EMD between two 256-symbol distributions is cheap once but not across all pairs; $k$-means with EMD also needs barycenters, which have no closed form under a general ground distance. The likely mitigations are to cluster only contexts above a count threshold and assign the rest to the nearest group, and to regroup rarely. Which method handles this best is the open question for the abstraction lectures.
+
+\subsection{Keep it lossless}
+
+The decoder must rebuild exactly the same groups from data it has already decoded, or decompression fails. Grouping will therefore use only past data, run at fixed points, and be deterministic (integer arithmetic, fixed seeds), and every output will be decompressed and checked.
+
+\subsection{What counts as memory}
+
+Memory is measured in bytes, including the map from each context to its group, not in tree nodes.
+
+%----------------------------------------------------------------------
+\section{Evaluation}
+\label{sec:eval}
+
+The main result is one plot per dataset: memory on one axis, bits per byte on the other, and one curve per method. RQ1 compares the grouping curves with the baselines, RQ2 compares the three similarity measures on the same axes, and RQ3 compares compression on the smaller files with no memory limit.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}lL@{}}
+\toprule
+\textbf{Item} & \textbf{Plan} \\
+\midrule
+Data & The Calgary and Canterbury corpora (standard compression benchmarks, mostly text) and enwik8 (the first 100\,MB of an English Wikipedia dump) \\
+Measures & Compression in bits per byte; peak memory in bytes, including bookkeeping; speed \\
+Baselines & The same compressor with standard memory-saving methods: shorter contexts, pruning (rare contexts first, and greedily by code length), hashing, and random grouping \\
+Correctness & Every compressed file is decompressed and compared byte for byte \\
+\bottomrule
+\end{tabularx}
+\caption{Evaluation plan.}
+\label{tab:eval}
+\end{table}
+
+Well-known compressors such as PPMd may be added as reference points.
+
+% %----------------------------------------------------------------------
+% \section{Timeline}
+% \label{sec:timeline}
+
+% \begin{figure}[H]
+% \centering
+% \begin{tikzpicture}[x=0.2cm, y=-0.62cm, font=\small]
+%   % week grid (day 0 = Oct 9)
+%   \foreach \d/\lab in {0/Oct 9,7/Oct 16,14/Oct 23,21/Oct 30,28/Nov 6,35/Nov 13,42/Nov 20,49/Nov 27} {
+%     \draw[gridgray] (\d,0.45) -- (\d,9.55);
+%     \node[above, font=\footnotesize, text=labelgray] at (\d,0.45) {\lab};
+%   }
+%   \draw[axisgray] (0,0.45) -- (54,0.45);
+
+%   % row names
+%   \node[anchor=east] at (-1.2,1) {Proposal due};
+%   \node[anchor=east] at (-1.2,2) {Base model and coder};
+%   \node[anchor=east] at (-1.2,3) {Abstraction lectures};
+%   \node[anchor=east] at (-1.2,4) {Grouping, baselines};
+%   \node[anchor=east] at (-1.2,5) {Compare measures};
+%   \node[anchor=east] at (-1.2,6) {Final runs, plots};
+%   \node[anchor=east, font=\small\bfseries] at (-1.2,7) {Results freeze};
+%   \node[anchor=east] at (-1.2,8) {Final exam};
+%   \node[anchor=east] at (-1.2,9) {Presentation window};
+
+%   % marks
+%   \milestone{1}{0}{Oct 9}
+%   \ganttbar{2}{1}{9}{Oct 10--18}
+%   \ganttbar{3}{10}{12}{Oct 19--21}
+%   \ganttbar{4}{10}{23}{Oct 19 -- Nov 1}
+%   \ganttbar{5}{24}{30}{Nov 2--8}
+%   \ganttbar{6}{31}{34}{Nov 9--12}
+%   \node[diamond, fill=accent, inner sep=0pt, minimum size=8pt] at (35,7) {};
+%   \node[anchor=west, font=\footnotesize\bfseries, fill=white, inner sep=1pt] at (36.0,7) {Nov 13};
+%   \milestone{8}{38}{Nov 16}
+%   \draw[barstroke, fill=barfill, rounded corners=2.5pt] (40,9-0.22) rectangle (54,9+0.22);
+%   \node[anchor=east, font=\footnotesize, text=labelgray, fill=white, inner sep=1pt] at (39.4,9) {Nov 18 -- Dec 2};
+% \end{tikzpicture}
+% \caption{Project plan by week, Fall 2026 (no class Oct 12--14). Results freeze on Nov 13, three days before the final exam.}
+% \label{fig:timeline}
+% \end{figure}
+
+% Grouping work starts with the abstraction lectures (Oct 19--21), so their content can still shape it. Results freeze before the Nov 16 exam, leaving only slides for the presentation window (\mbox{Nov~18--Dec~2}).
+
+% %----------------------------------------------------------------------
+% \section{Risks and fallbacks}
+
+% \begin{table}[H]
+% \centering
+% \small
+% \begin{tabularx}{\textwidth}{LL}
+% \toprule
+% \textbf{Risk} & \textbf{Fallback} \\
+% \midrule
+% The decoder rebuilds different groups and output is corrupted & Group using only past data, integer arithmetic, and fixed seeds; decompress every output \\
+% Regrouping is too slow & Regroup less often, and only frequently seen contexts \\
+% Memory savings are smaller than expected & Report it honestly and try a more compact layout \\
+% The poker-style measure loses & Still a valid answer to RQ2 \\
+% Time runs short & Keep the smaller datasets and the main comparison \\
+% \bottomrule
+% \end{tabularx}
+% \caption{Risks and fallbacks.}
+% \label{tab:risks}
+% \end{table}
+
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{0.2em}
+
+\bibitem[Bartlett et~al.(2010)Bartlett, Pfau, and Wood]{bartlett2010}
+Bartlett, N., Pfau, D., and Wood, F. (2010).
+Forgetting counts: Constant memory inference for a dependent hierarchical Pitman-Yor process.
+In \emph{Proceedings of the 27th International Conference on Machine Learning (ICML)}, pages 63--70.
+\url{https://mlanthology.org/icml/2010/bartlett2010icml-forgetting}
+
+\bibitem[Begleiter et~al.(2004)Begleiter, El-Yaniv, and Yona]{begleiter2004}
+Begleiter, R., El-Yaniv, R., and Yona, G. (2004).
+On prediction using variable order Markov models.
+\emph{Journal of Artificial Intelligence Research}, 22:385--421.
+\url{https://doi.org/10.1613/jair.1491}
+
+\bibitem[Brown et~al.(1992)Brown, Della~Pietra, deSouza, Lai, and Mercer]{brown1992}
+Brown, P.~F., Della~Pietra, V.~J., deSouza, P.~V., Lai, J.~C., and Mercer, R.~L. (1992).
+Class-based $n$-gram models of natural language.
+\emph{Computational Linguistics}, 18(4):467--480.
+\url{https://aclanthology.org/J92-4003/}
+
+\bibitem[Cleary and Witten(1984)]{cleary1984}
+Cleary, J.~G. and Witten, I.~H. (1984).
+Data compression using adaptive coding and partial string matching.
+\emph{IEEE Transactions on Communications}, 32(4):396--402.
+
+\bibitem[Forchhammer and Wu(2007)]{forchhammer2007}
+Forchhammer, S. and Wu, X. (2007).
+Context quantization by minimum adaptive code length.
+In \emph{IEEE International Symposium on Information Theory (ISIT)}, pages 246--250.
+\url{https://doi.org/10.1109/ISIT.2007.4557234}
+
+\bibitem[Ganzfried and Sandholm(2014)]{ganzfried2014}
+Ganzfried, S. and Sandholm, T. (2014).
+Potential-aware imperfect-recall abstraction with earth mover's distance in imperfect-information games.
+In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, pages 682--690.
+\url{https://doi.org/10.1609/aaai.v28i1.8816}
+
+\bibitem[Gilpin and Sandholm(2007)]{gilpin2007}
+Gilpin, A. and Sandholm, T. (2007).
+Lossless abstraction of imperfect information games.
+\emph{Journal of the ACM}, 54(5), Article 25.
+
+\bibitem[Kroer and Sandholm(2016)]{kroer2016}
+Kroer, C. and Sandholm, T. (2016).
+Imperfect-recall abstractions with bounds in games.
+In \emph{Proceedings of the ACM Conference on Economics and Computation (EC)}.
+\url{https://arxiv.org/abs/1409.3302}
+
+\bibitem[Mahoney(2013)]{mahoney2013}
+Mahoney, M.~V. (2013).
+\emph{Data Compression Explained}.
+Online book, last updated April 15, 2013.
+\url{https://mattmahoney.net/dc/dce.html}
+
+\bibitem[Sandholm(2015)]{sandholm2015}
+Sandholm, T. (2015).
+Abstraction for solving large incomplete-information games.
+In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 29(1).
+\url{https://doi.org/10.1609/aaai.v29i1.9757}
+
+\bibitem[Sandholm and Anagnostides(2026)]{course2026}
+Sandholm, T. and Anagnostides, I. (2026).
+15-888 Computational Game Solving, Fall 2026: Course schedule.
+Carnegie Mellon University.
+\url{https://www.cs.cmu.edu/~sandholm/cs15-888F26/}
+
+\bibitem[Willems et~al.(1995)Willems, Shtarkov, and Tjalkens]{willems1995}
+Willems, F.~M.~J., Shtarkov, Y.~M., and Tjalkens, T.~J. (1995).
+The context-tree weighting method: Basic properties.
+\emph{IEEE Transactions on Information Theory}, 41(3):653--664.
+\url{https://ieeexplore.ieee.org/document/382012}
+
+\end{thebibliography}
+
+\end{document}

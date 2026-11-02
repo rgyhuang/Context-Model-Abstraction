@@ -1,0 +1,16 @@
+# corpora are never committed
+data/
+# build outputs
+ctc/target/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# LaTeX build artifacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+.DS_Store
