@@ -251,7 +251,8 @@ fn pct(real_bits: f64, reference_bits: f64) -> Option<f64> {
 }
 
 /// In-memory round trip plus the size checks: real size vs eval's ideal
-/// length (one-sided, see `codec::size_ok`) and vs the quantized length.
+/// length and vs the quantized length, both two-sided (`codec::size_ok`,
+/// `codec::coder_ok`).
 fn cmd_check(raw: &[String]) -> Result<(), String> {
     let a = Args::parse(raw, &["--order", "--reduce"], &["--json"])?;
     let file = &a.positional(1)?[0];

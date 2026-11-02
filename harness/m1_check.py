@@ -1,8 +1,9 @@
 """M1 check: round trip and size check on all 25 corpus files.
 
 For each file and each spec (order 5 with `none` and `depth:0..4`) this runs
-`ctc check` (compress, decompress, byte compare, real size vs ideal length)
-and `ctc eval --split 0.5` (heldout_bpb), and writes results/m1_check.csv.
+`ctc check` (compress, decompress, byte compare, real size vs ideal length,
+two-sided) and `ctc eval --split 0.5` (heldout_bpb), and writes
+results/m1_check.csv.
 
 Refuses to run on a dirty tree, so every row's git_rev names committed code.
 

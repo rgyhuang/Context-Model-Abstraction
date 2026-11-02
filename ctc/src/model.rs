@@ -9,6 +9,11 @@
 //! This is PPM method C blending with no exclusions. After coding byte x_t the
 //! counts of every existing order are incremented.
 //!
+//! The model's prediction is the blend with the coder's floor folded in
+//! (`floored`): p'(x) = (1 − 2^-8) p(x) + 2^-16. `prob` and `distribution`
+//! return the blend p; `eval` charges −log2 p'(x_t), and the coder's quantizer
+//! (`coder::CumFreq::from_probs`) is p' in integer form.
+//!
 //! Conventions:
 //! - The order-d context at position t is x[t-d..t]; it exists only if t >= d.
 //!   A context that does not exist (or has no table) is skipped, which is the
@@ -24,6 +29,26 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 /// Largest supported order (8 context bytes fit in a u64 key).
 pub const MAX_ORDER: usize = 8;
+
+/// log2 of the coder's frequency total; `coder::TOTAL` is 2^FLOOR_BITS.
+pub const FLOOR_BITS: u32 = 16;
+/// The coder's floor, 2^-16: the smallest probability any byte is coded with.
+pub const FLOOR: f64 = 1.0 / (1u64 << FLOOR_BITS) as f64;
+
+/// The model's prediction: the Witten–Bell blend p with the coder's floor
+/// folded in, p'(x) = (1 − 2^-8) p(x) + 2^-16.
+///
+/// This is exactly the quantizer freq(x) = 1 + round(p(x)·(2^16 − 256)) out of
+/// 2^16 written as a probability, so a byte never costs more than 16 bits and
+/// `eval` charges what the coder pays, up to rounding. The 256 values still sum
+/// to 1 when p does. Without it the blend (no exclusions) gives 0.5–2.8% of
+/// bytes p < 2^-16 on the corpora and real files came out 1–3.6% smaller than
+/// `eval`, by an amount that grows with model confidence (see
+/// docs/progress.md, 2026-11-02).
+#[inline]
+pub fn floored(p: f64) -> f64 {
+    (1.0 - 256.0 * FLOOR) * p + FLOOR
+}
 
 /// Next-byte counts of one context (or one group of contexts).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -182,8 +207,8 @@ impl Model {
         self.prepared = true;
     }
 
-    /// p(x) for the next byte. Same arithmetic, in the same order, as each
-    /// entry of `distribution`.
+    /// The blend p(x) for the next byte, before the floor (see `floored`).
+    /// Same arithmetic, in the same order, as each entry of `distribution`.
     #[inline]
     pub fn prob(&self, x: u8) -> f64 {
         debug_assert!(self.prepared);
@@ -203,7 +228,8 @@ impl Model {
         p
     }
 
-    /// The full 256-way prediction for the next byte.
+    /// The full 256-way blend for the next byte, before the floor. This is
+    /// what the coder quantizes.
     pub fn distribution(&mut self, out: &mut [f64; 256]) {
         debug_assert!(self.prepared);
         out.fill(1.0 / 256.0);
@@ -294,6 +320,11 @@ mod tests {
                     m.distribution(&mut dist);
                     let s: f64 = dist.iter().sum();
                     assert!((s - 1.0).abs() < 1e-9, "order {order} t {t}: sum {s}");
+                    let s: f64 = dist.iter().map(|&p| floored(p)).sum();
+                    assert!(
+                        (s - 1.0).abs() < 1e-9,
+                        "order {order} t {t}: floored sum {s}"
+                    );
                     for y in 0..=255u8 {
                         assert_eq!(dist[y as usize].to_bits(), m.prob(y).to_bits());
                     }
@@ -301,6 +332,17 @@ mod tests {
                 m.update(x);
             }
         }
+    }
+
+    #[test]
+    fn floor_bounds_and_fixed_points() {
+        // Never below the floor, never above 1 - 255/2^16; uniform is a fixed
+        // point; a point mass gets exactly the top frequency.
+        assert_eq!(floored(0.0), FLOOR);
+        assert_eq!(floored(1.0), 1.0 - 255.0 * FLOOR);
+        assert_eq!(floored(1.0 / 256.0), 1.0 / 256.0);
+        let p = floored(1e-30);
+        assert!(p >= FLOOR && -p.log2() <= 16.0);
     }
 
     #[test]

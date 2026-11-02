@@ -1,9 +1,11 @@
-//! Ideal code length: the sum of -log2 p(x_t), split into prefix and suffix.
+//! Ideal code length: the sum of -log2 p'(x_t) over the model's floored
+//! prediction (`model::floored`), split into prefix and suffix. This is what
+//! the coder pays up to rounding, so the real size must match it both ways.
 //!
 //! This is the offline protocol: the reduced structure (M2) is built at the
 //! split from prefix counts only, and `heldout_bpb` is measured on the suffix.
 
-use crate::model::Model;
+use crate::model::{floored, Model};
 use crate::reduce::ReduceSpec;
 
 /// floor(split * n), clamped to [0, n].
@@ -60,7 +62,7 @@ pub fn evaluate(
             n_ctx = Some(model.n_contexts(order) as u64);
         }
         model.prepare();
-        let p = model.prob(x);
+        let p = floored(model.prob(x));
         bits[(t >= split_pos) as usize] -= p.log2();
         model.update(x);
     }

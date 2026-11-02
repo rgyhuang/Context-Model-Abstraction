@@ -7,7 +7,7 @@
 //! bit-identical floats.
 
 use crate::coder::{CumFreq, Decoder, Encoder, TOTAL};
-use crate::model::{Model, MAX_ORDER};
+use crate::model::{floored, Model, FLOOR, MAX_ORDER};
 use crate::reduce::ReduceSpec;
 
 const MAGIC: &[u8; 3] = b"CTC";
@@ -21,13 +21,12 @@ fn slack(bits: f64) -> f64 {
     bits / 8.0 * SIZE_TOL_REL + SIZE_TOL_ABS_BYTES
 }
 
-/// The CLAUDE.md size check, one-sided: the real size may exceed eval's ideal
-/// length by at most 1% plus 16 bytes. It cannot be two-sided: the coder
-/// charges at most 16 bits per byte (every frequency is >= 1 of 2^16), while
-/// the model can assign a byte far less than 2^-16, so the real size is often
-/// a few percent *below* the ideal length. See docs/progress.md.
+/// The CLAUDE.md size check, two-sided: the real size is within 1% + 16 bytes
+/// of eval's ideal length. It can be two-sided because the model's prediction
+/// includes the coder's floor (`model::floored`), so eval never charges a byte
+/// more than 16 bits, which is all the coder can charge.
 pub fn size_ok(real_bytes: usize, ideal_bits: f64) -> bool {
-    real_bytes as f64 <= ideal_bits / 8.0 + slack(ideal_bits)
+    (real_bytes as f64 - ideal_bits / 8.0).abs() <= slack(ideal_bits)
 }
 
 /// Coder fidelity, two-sided: real size within 1% + 16 bytes of the code
@@ -38,11 +37,12 @@ pub fn coder_ok(real_bytes: usize, quant_bits: f64) -> bool {
 
 pub struct Compressed {
     pub bytes: Vec<u8>,
-    /// Sum of -log2 p(x_t) under the unquantized model (= eval's total_bits).
+    /// Sum of -log2 p'(x_t) under the floored model (= eval's total_bits).
     pub ideal_bits: f64,
     /// Sum of -log2 (freq(x_t) / 2^16) under the quantized tables.
     pub quant_bits: f64,
-    /// Bytes the model gave probability below 2^-16 (the coder's floor).
+    /// Bytes whose blend probability was below 2^-16, i.e. where the floor
+    /// binds and the byte costs 16 bits instead of more.
     pub n_below_floor: u64,
 }
 
@@ -87,16 +87,16 @@ pub fn compress(data: &[u8], order: usize, spec: &ReduceSpec) -> Result<Compress
     let mut enc = Encoder::new(out);
     let mut dist = [0.0f64; 256];
     let (mut ideal_bits, mut quant_bits, mut n_below_floor) = (0.0f64, 0.0f64, 0u64);
-    let floor = 1.0 / TOTAL as f64;
+    let unit = 1.0 / TOTAL as f64;
     for &x in data {
         model.prepare();
         model.distribution(&mut dist);
         let p = dist[x as usize];
-        ideal_bits -= p.log2();
-        n_below_floor += (p < floor) as u64;
+        ideal_bits -= floored(p).log2();
+        n_below_floor += (p < FLOOR) as u64;
         let cf = CumFreq::from_probs(&dist);
         let (c, f) = cf.interval(x);
-        quant_bits -= (f as f64 * floor).log2();
+        quant_bits -= (f as f64 * unit).log2();
         enc.encode(c, f);
         model.update(x);
     }

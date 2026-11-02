@@ -59,11 +59,10 @@ fn min_bits_per_byte() -> f64 {
     -((65536.0 - 255.0) / 65536.0f64).log2()
 }
 
-/// Very low-entropy inputs: the CLAUDE.md size check (1% + 16 bytes over the
-/// ideal length) cannot hold once n * 0.0056 bits exceeds the slack, e.g. a
-/// 200 KB constant run (ideal ~30 bits) or highly repetitive text. Check the
-/// round trip, the coder against the quantized length, and the size against
-/// the ideal length plus the coder's per-byte floor.
+/// Very low-entropy inputs, where the floor dominates the cost: a 200 KB
+/// constant run costs ~1100 bits, almost all of it floor. Since the model's
+/// prediction includes the floor, the ordinary two-sided size check against
+/// eval must hold here too; also check that the floor is really what is paid.
 #[test]
 fn low_entropy_inputs() {
     let cases = [
@@ -73,15 +72,10 @@ fn low_entropy_inputs() {
     ];
     for (name, data) in cases {
         for (order, spec) in specs() {
-            let o = roundtrip(name, &data, order, &spec, false);
+            let o = roundtrip(name, &data, order, &spec, true);
             let floor_bits = data.len() as f64 * min_bits_per_byte();
             assert!(o.quant_bits >= floor_bits * 0.999, "{name}");
-            let bound = (o.ideal_bits + floor_bits) / 8.0 * 1.01 + 16.0;
-            assert!(
-                (o.real_bytes as f64) <= bound,
-                "{name} order {order} {spec}: real {} B > bound {bound} B",
-                o.real_bytes
-            );
+            assert!(o.ideal_bits >= floor_bits * 0.999, "{name}");
         }
     }
 }

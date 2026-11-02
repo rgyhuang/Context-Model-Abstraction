@@ -9,8 +9,9 @@
 //! Everything here is integer arithmetic except `quantize`, which is shared,
 //! bit-for-bit, by the encoder and the decoder.
 
-/// log2 of the frequency total.
-pub const TOTAL_BITS: u32 = 16;
+/// log2 of the frequency total. Tied to the model's floor: the quantizer
+/// below is `model::floored` in integer form.
+pub const TOTAL_BITS: u32 = crate::model::FLOOR_BITS;
 /// Every quantized table sums to exactly this.
 pub const TOTAL: u32 = 1 << TOTAL_BITS;
 const TOP: u32 = 1 << 24;
@@ -159,10 +160,12 @@ impl CumFreq {
     /// (at most ±128 from rounding; its own frequency is at least 256).
     /// Shared by encoder and decoder.
     ///
-    /// Rounding rather than truncating keeps the coder unbiased against the
-    /// model's floored prediction: E[freq(x)] / TOTAL = (1 − 2^-8) p(x) + 2^-16
-    /// exactly. With truncation, bytes near the floor each lost up to a bit
-    /// and the real size ran 0.2–1.4% over the ideal length on the corpora.
+    /// This is `model::floored` in integer form: freq(x) / TOTAL is
+    /// floored(p(x)) rounded to the nearest 1/TOTAL (see
+    /// `quantize_matches_floored_model`). Rounding rather than truncating keeps
+    /// the coder unbiased against the model: with truncation, bytes near the
+    /// floor each lost up to a bit and the real size ran 0.2–1.4% over the
+    /// ideal length on the corpora.
     pub fn from_probs(p: &[f64; 256]) -> Self {
         let scale = (TOTAL - 256) as f64;
         let mut freq = [0u32; 256];
@@ -321,6 +324,26 @@ mod tests {
         assert_eq!(t.interval(7).1, TOTAL - 255);
         let t = CumFreq::from_probs(&[1.0 / 256.0; 256]);
         assert!((0..=255u8).all(|x| t.interval(x).1 == 256));
+    }
+
+    #[test]
+    fn quantize_matches_floored_model() {
+        // For every symbol but the one that absorbs the rounding difference,
+        // freq(x) is floored(p(x)) * TOTAL rounded to the nearest integer.
+        use crate::model::floored;
+        let mut rng = Rng(5);
+        for i in 0..200 {
+            let p = random_probs(&mut rng, i % 2 == 0);
+            let t = CumFreq::from_probs(&p);
+            for x in 0..=255u8 {
+                if x == t.best {
+                    continue;
+                }
+                let f = t.interval(x).1 as f64;
+                let q = floored(p[x as usize]) * TOTAL as f64;
+                assert!((q - f).abs() <= 0.5 + 1e-6, "x {x}: freq {f} vs {q}");
+            }
+        }
     }
 
     #[test]

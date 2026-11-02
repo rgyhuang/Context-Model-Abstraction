@@ -20,9 +20,13 @@ The model, with D = ``order``:
 
   A context that does not exist yet (t < d) is skipped, which is the same as
   N_s = 0.
-* Byte t is predicted by the highest existing order, min(D, t), coded with
-  -log2 p(x_t) bits, and only then counted: n_s(x_t) += 1 in the context s of
-  every existing order 0..min(D, t).
+* The model's prediction is the blend p at order min(D, t) with the coder's
+  floor folded in: p'(x) = (1 - 2^-8) * p(x) + 2^-16. It is the coder's
+  quantizer (one of 2^16 units for every byte, the rest in proportion to p)
+  written as a probability, so no byte costs more than 16 bits. ``blend``
+  returns p, ``distribution`` and ``code_lengths`` use p'.
+* Byte t is coded with -log2 p'(x_t) bits, and only then counted: n_s(x_t) += 1
+  in the context s of every existing order 0..min(D, t).
 * ``split_pos = floor(split * n)`` computed in float64; the prefix is the bytes
   t < split_pos and the suffix the bytes t >= split_pos.
 """
@@ -31,11 +35,25 @@ import math
 from fractions import Fraction
 
 ALPHABET_SIZE = 256
+# The coder's floor: every byte gets at least 1 of 2^FLOOR_BITS units.
+FLOOR_BITS = 16
 
 
 def _check_order(order):
     if not isinstance(order, int) or isinstance(order, bool) or order < 0:
         raise ValueError(f"order must be a non-negative int, got {order!r}")
+
+
+def floored(p, exact=False):
+    """The coder's floor folded into a probability: (1 - 2^-8) * p + 2^-16.
+
+    Maps 0 to 2^-16, 1/256 to itself and 1 to 1 - 255/2^16; 256 values that
+    sum to 1 still sum to 1. With ``exact=True`` ``p`` and the result are
+    ``fractions.Fraction``s.
+    """
+    one = Fraction(1) if exact else 1.0
+    floor = one / (1 << FLOOR_BITS)
+    return (one - ALPHABET_SIZE * floor) * p + floor
 
 
 def context_at(data, t, d):
@@ -62,8 +80,8 @@ def count_tables(data, end, order):
     return tables
 
 
-def distribution(data, t, order, exact=False):
-    """The full 256-way prediction for byte t, from the counts of bytes < t.
+def blend(data, t, order, exact=False):
+    """The full 256-way Witten-Bell blend for byte t, before the floor.
 
     ``t`` may be anything in 0..len(data) (t = len(data) predicts the byte after
     the end). The counts are rebuilt from scratch on every call, so this is slow
@@ -90,6 +108,11 @@ def distribution(data, t, order, exact=False):
     return p
 
 
+def distribution(data, t, order, exact=False):
+    """The model's full 256-way prediction for byte t: ``floored(blend)``."""
+    return [floored(p, exact) for p in blend(data, t, order, exact)]
+
+
 class _Table:
     """Next-byte counts of one context, with its total kept alongside."""
 
@@ -105,10 +128,11 @@ class _Table:
 
 
 def code_lengths(data, order):
-    """Per-byte code lengths -log2 p(x_t) in bits, computed incrementally.
+    """Per-byte code lengths -log2 p'(x_t) in bits, computed incrementally.
 
     Only the coded byte's probability is needed, so each position walks the
-    chain of contexts from order 0 up to min(order, t), then updates them.
+    chain of contexts from order 0 up to min(order, t), floors the result,
+    then updates them.
     """
     data = bytes(data)
     _check_order(order)
@@ -123,7 +147,7 @@ def code_lengths(data, order):
                 continue  # p_s = p_parent
             distinct = len(table.counts)
             p = (table.counts.get(x, 0) + distinct * p) / (table.total + distinct)
-        bits.append(-math.log2(p))
+        bits.append(-math.log2(floored(p)))
         for d, ctx in enumerate(contexts):
             tables[d].setdefault(ctx, _Table()).add(x)
     return bits

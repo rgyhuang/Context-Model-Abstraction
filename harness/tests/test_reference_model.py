@@ -34,8 +34,10 @@ DATA = ROOT / "data"
 #
 # Notation: p_-1 = 1/256 (uniform base); order-d context s at position t is
 # data[t-d:t]; p_d(x) = (n(x) + u * p_{d-1}(x)) / (N + u), or p_{d-1}(x) when
-# N = 0 or the context does not exist (t < d). The prediction is p at order
-# min(D, t). Counts are updated after coding, at every order 0..min(D, t).
+# N = 0 or the context does not exist (t < d). The blend is p at order
+# min(D, t); the coded probability is the floored blend
+# p' = (65280 p + 1) / 65536. Counts are updated after coding, at every order
+# 0..min(D, t). The cases below list the blend p.
 #
 # b"ab", D = 0:
 #   t=0 'a': order 0 has N=0                     -> 1/256
@@ -87,18 +89,41 @@ HAND_CASES = [
 ]
 
 
+def _floor_exact(p):
+    """The coder's floor written out independently: (65280 p + 1) / 65536."""
+    return F(65280, 65536) * p + F(1, 65536)
+
+
+def test_floor_by_hand():
+    assert _floor_exact(F(0)) == F(1, 65536)
+    assert _floor_exact(F(1, 256)) == F(1, 256)
+    assert _floor_exact(F(1)) == F(65281, 65536)
+    assert _floor_exact(F(1, 512)) == F(257, 131072)
+    for p in (F(0), F(1, 256), F(1), F(1, 512), F(129, 512), F(769, 1280)):
+        assert ref.floored(p, exact=True) == _floor_exact(p)
+        assert math.isclose(ref.floored(float(p)), float(_floor_exact(p)), rel_tol=1e-15)
+    # no byte costs more than 16 bits, and the floor is never exceeded upward
+    assert -math.log2(ref.floored(0.0)) == 16.0
+    assert -math.log2(ref.floored(1e-300)) <= 16.0
+    assert ref.floored(1.0) < 1.0
+
+
 @pytest.mark.parametrize(
     "data,order,expected", HAND_CASES, ids=[f"{d.decode()}-D{o}" for d, o, _ in HAND_CASES]
 )
 def test_hand_worked_probabilities(data, order, expected):
     for t, want in enumerate(expected):
-        dist = ref.distribution(data, t, order, exact=True)
+        dist = ref.blend(data, t, order, exact=True)
         assert dist[data[t]] == want, f"t={t}"
         assert sum(dist) == 1, f"t={t}"
+        pred = ref.distribution(data, t, order, exact=True)
+        assert pred[data[t]] == _floor_exact(want), f"t={t}"
+        assert sum(pred) == 1, f"t={t}"
     bits = ref.code_lengths(data, order)
     assert len(bits) == len(expected)
     for t, want in enumerate(expected):
-        assert math.isclose(bits[t], -math.log2(want), rel_tol=1e-12, abs_tol=0), f"t={t}"
+        cost = -math.log2(_floor_exact(want))
+        assert math.isclose(bits[t], cost, rel_tol=1e-12, abs_tol=0), f"t={t}"
 
 
 def test_hand_worked_full_distribution():
@@ -107,23 +132,32 @@ def test_hand_worked_full_distribution():
     #   p_1(x) = (n_a(x) + 1 * p_0(x))/2:
     #     p_1(a) = 257/1280,  p_1(b) = (1 + 129/640)/2 = 769/1280,  p_1(other) = 1/1280
     #   check: 257 + 769 + 254 = 1280.
-    dist = ref.distribution(b"abab", 3, 1, exact=True)
+    dist = ref.blend(b"abab", 3, 1, exact=True)
     want = [F(1, 1280)] * 256
     want[ord("a")] = F(257, 1280)
     want[ord("b")] = F(769, 1280)
     assert dist == want
+    # floored: 1/1280 -> 13/16384, 257/1280 -> 3277/16384, 769/1280 -> 9805/16384;
+    # check: 254 * 13 + 3277 + 9805 = 16384.
+    pred = ref.distribution(b"abab", 3, 1, exact=True)
+    want_floored = [F(13, 16384)] * 256
+    want_floored[ord("a")] = F(3277, 16384)
+    want_floored[ord("b")] = F(9805, 16384)
+    assert pred == want_floored
 
 
 def test_hand_worked_evaluate():
-    # b"abab", D = 1, split 0.5 -> split_pos 2: prefix = 8 + 9 bits,
-    # suffix = log2(512/129) + log2(1280/769). One order-1 context ("a", at t=1)
-    # is followed by a prefix byte.
+    # b"abab", D = 1, split 0.5 -> split_pos 2. Blend: 1/256, 1/512, 129/512,
+    # 769/1280; floored: 1/256, 257/131072, 32897/131072, 9805/16384.
+    # prefix = 8 + log2(131072/257); suffix = log2(131072/32897) + log2(16384/9805).
+    # One order-1 context ("a", at t=1) is followed by a prefix byte.
     out = ref.evaluate(b"abab", 1, 0.5)
-    suffix = math.log2(512 / 129) + math.log2(1280 / 769)
+    prefix = 8.0 + math.log2(131072 / 257)
+    suffix = math.log2(131072 / 32897) + math.log2(16384 / 9805)
     assert out["n_bytes"] == 4 and out["split_pos"] == 2
-    assert out["prefix_bits"] == 17.0
+    assert math.isclose(out["prefix_bits"], prefix, rel_tol=1e-12)
     assert math.isclose(out["suffix_bits"], suffix, rel_tol=1e-12)
-    assert math.isclose(out["total_bits"], 17.0 + suffix, rel_tol=1e-12)
+    assert math.isclose(out["total_bits"], prefix + suffix, rel_tol=1e-12)
     assert math.isclose(out["heldout_bpb"], suffix / 2, rel_tol=1e-12)
     assert out["n_ctx"] == 1
 
@@ -206,18 +240,23 @@ def test_distribution_sums_to_one_and_matches_code_lengths(name, order):
     bits = ref.code_lengths(data, order)
     assert len(bits) == len(data)
     for t in POSITIONS:
+        blend = ref.blend(data, t, order)
         dist = ref.distribution(data, t, order)
-        assert len(dist) == 256
-        assert all(p > 0 for p in dist)
+        assert len(blend) == len(dist) == 256
+        assert all(p > 0 for p in blend)
+        assert abs(math.fsum(blend) - 1.0) <= 1e-9, f"t={t}"
+        assert all(p >= 2.0**-16 for p in dist)
         assert abs(math.fsum(dist) - 1.0) <= 1e-9, f"t={t}"
         if t < len(data):
             assert math.isclose(bits[t], -math.log2(dist[data[t]]), rel_tol=1e-12, abs_tol=0)
+            assert bits[t] <= 16.0
 
 
 def test_exact_distribution_sums_to_exactly_one():
     data = RANDOM_INPUTS["abc"][:60]
     for order in (0, 2, 5):
         for t in (0, 4, 30, 60):
+            assert sum(ref.blend(data, t, order, exact=True)) == 1
             assert sum(ref.distribution(data, t, order, exact=True)) == 1
 
 

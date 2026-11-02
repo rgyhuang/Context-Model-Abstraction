@@ -27,7 +27,7 @@ pub struct Outcome {
 
 /// Compress, decompress, compare byte for byte, and check that compress's
 /// ideal length is bit-identical to eval's. With `check_size`, also apply the
-/// one-sided size check against eval and the two-sided coder check.
+/// two-sided size check against eval and the two-sided coder check.
 pub fn roundtrip(
     name: &str,
     data: &[u8],
