@@ -1,0 +1,18 @@
+[package]
+name = "ctc"
+version = "0.1.0"
+edition = "2021"
+description = "Context-tree compressor: a test bed for game-style information abstraction of PPM contexts"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+debug = false
+codegen-units = 1
+
+# Tests run the corpus round-trips, so they need optimized code; keep the safety checks on.
+[profile.test]
+opt-level = 3
+debug-assertions = true
+overflow-checks = true

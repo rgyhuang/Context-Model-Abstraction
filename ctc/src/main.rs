@@ -1,0 +1,330 @@
+//! Command-line interface. See the "CLI" list in CLAUDE.md (keep in sync).
+
+use ctc::codec::{coder_ok, compress, decompress, size_ok};
+use ctc::counts::{prefix_snapshot, to_tsv};
+use ctc::eval::{evaluate, split_pos};
+use ctc::reduce::ReduceSpec;
+use std::collections::BTreeMap;
+use std::process::ExitCode;
+use std::time::Instant;
+
+const USAGE: &str = "\
+usage:
+  ctc counts FILE [--order D] [--split S] -o OUT.tsv
+  ctc eval FILE [--order D] [--split S] [--reduce SPEC] [--seed N] [--json]
+  ctc compress IN OUT [--order D] [--reduce SPEC] [--no-verify] [--json]
+  ctc decompress IN OUT [--order D] [--reduce SPEC]
+  ctc check FILE [--order D] [--reduce SPEC] [--json]
+defaults: --order 5 --split 0.5 --reduce none --seed 0
+SPEC: none | depth:d   (planned for M2: none-frozen, prune-count:m,
+      prune-greedy:n, hash:K, random:k, group:FILE.tsv)";
+
+struct Args {
+    pos: Vec<String>,
+    opts: BTreeMap<String, String>,
+    flags: Vec<String>,
+}
+
+impl Args {
+    fn parse(raw: &[String], valued: &[&str], boolean: &[&str]) -> Result<Args, String> {
+        let mut a = Args {
+            pos: vec![],
+            opts: BTreeMap::new(),
+            flags: vec![],
+        };
+        let mut it = raw.iter();
+        while let Some(s) = it.next() {
+            if valued.contains(&s.as_str()) {
+                let v = it.next().ok_or_else(|| format!("{s} needs a value"))?;
+                if a.opts.insert(s.clone(), v.clone()).is_some() {
+                    return Err(format!("{s} given twice"));
+                }
+            } else if boolean.contains(&s.as_str()) {
+                a.flags.push(s.clone());
+            } else if s.starts_with('-') && s.len() > 1 {
+                return Err(format!("unknown option {s}"));
+            } else {
+                a.pos.push(s.clone());
+            }
+        }
+        Ok(a)
+    }
+    fn flag(&self, f: &str) -> bool {
+        self.flags.iter().any(|x| x == f)
+    }
+    fn get<T: std::str::FromStr>(&self, key: &str, default: T) -> Result<T, String> {
+        match self.opts.get(key) {
+            None => Ok(default),
+            Some(v) => v.parse().map_err(|_| format!("bad value {v:?} for {key}")),
+        }
+    }
+    fn order(&self) -> Result<usize, String> {
+        let d = self.get("--order", 5usize)?;
+        if d > ctc::model::MAX_ORDER {
+            return Err(format!("--order must be at most {}", ctc::model::MAX_ORDER));
+        }
+        Ok(d)
+    }
+    fn split(&self) -> Result<f64, String> {
+        let s = self.get("--split", 0.5f64)?;
+        if !(0.0..=1.0).contains(&s) {
+            return Err("--split must be in [0, 1]".into());
+        }
+        Ok(s)
+    }
+    fn reduce(&self) -> Result<ReduceSpec, String> {
+        self.opts
+            .get("--reduce")
+            .map(|s| s.parse())
+            .unwrap_or(Ok(ReduceSpec::None))
+    }
+    fn positional(&self, n: usize) -> Result<&[String], String> {
+        if self.pos.len() != n {
+            return Err(format!("expected {n} file argument(s)\n{USAGE}"));
+        }
+        Ok(&self.pos)
+    }
+}
+
+/// Minimal JSON object writer with fixed key order.
+struct Json(Vec<(String, String)>);
+
+impl Json {
+    fn new() -> Self {
+        Json(vec![])
+    }
+    fn str(&mut self, k: &str, v: &str) -> &mut Self {
+        let mut e = String::from("\"");
+        for c in v.chars() {
+            match c {
+                '"' => e.push_str("\\\""),
+                '\\' => e.push_str("\\\\"),
+                c if (c as u32) < 0x20 => e.push_str(&format!("\\u{:04x}", c as u32)),
+                c => e.push(c),
+            }
+        }
+        e.push('"');
+        self.0.push((k.into(), e));
+        self
+    }
+    fn int(&mut self, k: &str, v: u64) -> &mut Self {
+        self.0.push((k.into(), v.to_string()));
+        self
+    }
+    fn num(&mut self, k: &str, v: Option<f64>) -> &mut Self {
+        let s = match v {
+            Some(x) if x.is_finite() => format!("{x}"),
+            _ => "null".into(),
+        };
+        self.0.push((k.into(), s));
+        self
+    }
+    fn bool(&mut self, k: &str, v: bool) -> &mut Self {
+        self.0.push((k.into(), v.to_string()));
+        self
+    }
+    fn render(&self, pretty: bool) -> String {
+        let parts: Vec<String> = self
+            .0
+            .iter()
+            .map(|(k, v)| format!("\"{k}\": {v}"))
+            .collect();
+        if pretty {
+            parts.join("\n")
+        } else {
+            format!("{{{}}}", parts.join(", "))
+        }
+    }
+}
+
+fn read(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))
+}
+
+fn write(path: &str, data: &[u8]) -> Result<(), String> {
+    std::fs::write(path, data).map_err(|e| format!("cannot write {path}: {e}"))
+}
+
+fn cmd_counts(raw: &[String]) -> Result<(), String> {
+    let a = Args::parse(raw, &["--order", "--split", "-o"], &[])?;
+    let file = &a.positional(1)?[0];
+    let out = a.opts.get("-o").ok_or("counts needs -o OUT.tsv")?;
+    let order = a.order()?;
+    let data = read(file)?;
+    let sp = split_pos(data.len(), a.split()?);
+    let snap = prefix_snapshot(&data, order, sp);
+    write(out, to_tsv(&snap, order).as_bytes())?;
+    eprintln!(
+        "{} contexts of order {order} from the first {sp} bytes",
+        snap.len()
+    );
+    Ok(())
+}
+
+fn cmd_eval(raw: &[String]) -> Result<(), String> {
+    let a = Args::parse(
+        raw,
+        &["--order", "--split", "--reduce", "--seed"],
+        &["--json"],
+    )?;
+    let file = &a.positional(1)?[0];
+    let (order, split, spec) = (a.order()?, a.split()?, a.reduce()?);
+    let seed = a.get("--seed", 0u64)?;
+    let data = read(file)?;
+    let start = Instant::now();
+    let r = evaluate(&data, order, split_pos(data.len(), split), &spec)?;
+    let mut j = Json::new();
+    j.str("file", file)
+        .int("order", order as u64)
+        .num("split", Some(split))
+        .str("reduce", &spec.to_string())
+        .int("seed", seed)
+        .int("n_bytes", r.n_bytes)
+        .int("split_pos", r.split_pos)
+        .int("prefix_bytes", r.split_pos)
+        .int("suffix_bytes", r.suffix_bytes())
+        .num("prefix_bits", Some(r.prefix_bits))
+        .num("suffix_bits", Some(r.suffix_bits))
+        .num("total_bits", Some(r.total_bits()))
+        .num("heldout_bpb", r.heldout_bpb())
+        .num("total_bpb", r.total_bpb())
+        .int("n_ctx", r.n_ctx)
+        .int("effective_order", r.effective_order as u64)
+        .str("git_rev", ctc::GIT_REV)
+        .num("runtime_s", Some(start.elapsed().as_secs_f64()));
+    println!("{}", j.render(!a.flag("--json")));
+    Ok(())
+}
+
+fn cmd_compress(raw: &[String]) -> Result<(), String> {
+    let a = Args::parse(raw, &["--order", "--reduce"], &["--no-verify", "--json"])?;
+    let p = a.positional(2)?;
+    let (order, spec) = (a.order()?, a.reduce()?);
+    let data = read(&p[0])?;
+    let start = Instant::now();
+    let c = compress(&data, order, &spec)?;
+    let verified = !a.flag("--no-verify");
+    if verified && decompress(&c.bytes)?.data != data {
+        return Err("internal error: decompressed output differs from input".into());
+    }
+    write(&p[1], &c.bytes)?;
+    let mut j = Json::new();
+    j.str("file", &p[0])
+        .int("order", order as u64)
+        .str("reduce", &spec.to_string())
+        .int("n_bytes", data.len() as u64)
+        .int("out_bytes", c.bytes.len() as u64)
+        .num("ideal_bits", Some(c.ideal_bits))
+        .num("quant_bits", Some(c.quant_bits))
+        .bool("verified", verified)
+        .str("git_rev", ctc::GIT_REV)
+        .num("runtime_s", Some(start.elapsed().as_secs_f64()));
+    if a.flag("--json") {
+        println!("{}", j.render(false));
+    } else {
+        eprintln!(
+            "{} -> {} bytes ({:.4} bpb){}",
+            data.len(),
+            c.bytes.len(),
+            c.bytes.len() as f64 * 8.0 / data.len().max(1) as f64,
+            if verified { ", verified" } else { "" }
+        );
+    }
+    Ok(())
+}
+
+fn cmd_decompress(raw: &[String]) -> Result<(), String> {
+    let a = Args::parse(raw, &["--order", "--reduce"], &[])?;
+    let p = a.positional(2)?;
+    let d = decompress(&read(&p[0])?)?;
+    if a.opts.contains_key("--order") && a.order()? != d.order {
+        return Err(format!("file was compressed with --order {}", d.order));
+    }
+    if a.opts.contains_key("--reduce") && a.reduce()? != d.spec {
+        return Err(format!("file was compressed with --reduce {}", d.spec));
+    }
+    write(&p[1], &d.data)
+}
+
+fn pct(real_bits: f64, reference_bits: f64) -> Option<f64> {
+    (reference_bits > 0.0).then(|| 100.0 * (real_bits - reference_bits) / reference_bits)
+}
+
+/// In-memory round trip plus the size checks: real size vs eval's ideal
+/// length (one-sided, see `codec::size_ok`) and vs the quantized length.
+fn cmd_check(raw: &[String]) -> Result<(), String> {
+    let a = Args::parse(raw, &["--order", "--reduce"], &["--json"])?;
+    let file = &a.positional(1)?[0];
+    let (order, spec) = (a.order()?, a.reduce()?);
+    let data = read(file)?;
+    let start = Instant::now();
+    let ideal = evaluate(&data, order, data.len(), &spec)?.total_bits();
+    let c = compress(&data, order, &spec)?;
+    let roundtrip_ok = decompress(&c.bytes)?.data == data;
+    let size_ok = size_ok(c.bytes.len(), ideal);
+    let coder_ok = coder_ok(c.bytes.len(), c.quant_bits);
+    let n = data.len().max(1) as f64;
+    let mut j = Json::new();
+    j.str("file", file)
+        .int("order", order as u64)
+        .str("reduce", &spec.to_string())
+        .int("n_bytes", data.len() as u64)
+        .int("real_bytes", c.bytes.len() as u64)
+        .num("ideal_bits", Some(ideal))
+        .num("quant_bits", Some(c.quant_bits))
+        .int("n_below_floor", c.n_below_floor)
+        .num("real_bpb", Some(c.bytes.len() as f64 * 8.0 / n))
+        .num("ideal_bpb", Some(ideal / n))
+        .num("quant_bpb", Some(c.quant_bits / n))
+        .num(
+            "real_minus_ideal_pct",
+            pct(c.bytes.len() as f64 * 8.0, ideal),
+        )
+        .num(
+            "real_minus_quant_pct",
+            pct(c.bytes.len() as f64 * 8.0, c.quant_bits),
+        )
+        .bool(
+            "ideal_matches_eval",
+            c.ideal_bits.to_bits() == ideal.to_bits(),
+        )
+        .bool("roundtrip_ok", roundtrip_ok)
+        .bool("size_ok", size_ok)
+        .bool("coder_ok", coder_ok)
+        .str("git_rev", ctc::GIT_REV)
+        .num("runtime_s", Some(start.elapsed().as_secs_f64()));
+    println!("{}", j.render(!a.flag("--json")));
+    if roundtrip_ok && size_ok && coder_ok {
+        Ok(())
+    } else {
+        Err(format!("check failed for {file}"))
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(cmd) = args.first() else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    let rest = &args[1..];
+    let r = match cmd.as_str() {
+        "counts" => cmd_counts(rest),
+        "eval" => cmd_eval(rest),
+        "compress" => cmd_compress(rest),
+        "decompress" => cmd_decompress(rest),
+        "check" => cmd_check(rest),
+        "-h" | "--help" | "help" => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        other => Err(format!("unknown command {other:?}\n{USAGE}")),
+    };
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("ctc: {e}");
+            ExitCode::from(1)
+        }
+    }
+}

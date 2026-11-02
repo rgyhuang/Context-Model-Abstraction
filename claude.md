@@ -52,10 +52,11 @@ docs/            proposal.tex, progress.md, results.md
   - Canterbury corpus, 11 files: https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz (alice29.txt asyoulik.txt cp.html fields.c grammar.lsp kennedy.xls lcet10.txt plrabn12.txt ptt5 sum xargs.1). `ptt5` is byte-identical to Calgary's `pic`: run it, but average over the 24 distinct files.
   - enwik8, 10^8 bytes: https://mattmahoney.net/dc/enwik8.zip
   - If downloads are blocked, ask Roy to copy the files into `data/`.
-- CLI (planned; keep this list in sync with the code):
-  - `ctc counts FILE --order D --split 0.5 -o counts.tsv`: order-D counts from the prefix (TSV, one line per context: its bytes in hex, then `sym:count` pairs)
+- CLI (keep this list in sync with the code; defaults `--order 5 --split 0.5 --reduce none --seed 0`; M1 runs `none` and `depth:d`, the other SPECs parse but are refused until M2):
+  - `ctc counts FILE --order D --split 0.5 -o counts.tsv`: order-D counts from the prefix (TSV, one line per context: its bytes in hex, oldest first, then `SS:count` fields with SS the next byte in hex; contexts and symbols sorted)
   - `ctc eval FILE --order D --split 0.5 --reduce SPEC --seed S --json`: ideal code length and all metrics, no coder
-  - `ctc compress|decompress IN OUT --order D --reduce SPEC`
+  - `ctc compress|decompress IN OUT --order D --reduce SPEC`: compress decodes its output in memory and compares before writing (`--no-verify` skips that); decompress reads D and SPEC from the header and checks them if given
+  - `ctc check FILE --order D --reduce SPEC --json`: in-memory round trip plus the size checks (real vs `eval`, real vs the quantized code length)
   - SPEC: `none`, `none-frozen`, `depth:d`, `prune-count:m`, `prune-greedy:n`, `hash:K`, `random:k`, `group:FILE.tsv` (lines: context hex, group id). Suffix `+grow` (e.g. `group:FILE.tsv+grow`) lets order-D contexts first seen after the split get their own tables, as in `none`; this is the RQ3 comparison against `none`.
 - Grid: `.venv/bin/python -m harness.grid configs/NAME.toml` writes `results/NAME.csv`. Plots: `.venv/bin/python -m harness.plot results/NAME.csv`
 
