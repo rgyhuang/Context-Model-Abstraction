@@ -1,0 +1,214 @@
+"""Independent reference implementation of the ctc context model.
+
+Written only from the specification in CLAUDE.md ("Model", "Evaluation
+protocol") without looking at the Rust crate, so that the two can cross-check
+each other. Clarity over speed: standard library only, plain dicts, no tricks.
+This is the unreduced model (``--reduce none``) and the ``depth:d`` baseline;
+it implements no game-abstraction method itself, it only pins down the
+learner those methods are measured with.
+
+The model, with D = ``order``:
+
+* Alphabet: bytes 0..255. Order -1 is the uniform base p(x) = 1/256.
+* The order-d context of position t (0-indexed) is ``data[t-d:t]``, oldest
+  byte first. It exists only when t >= d.
+* Witten-Bell blending without exclusions (PPM method C). For a context s with
+  counts n_s(x), total N_s, u_s distinct symbols and parent s' (s without its
+  oldest byte, i.e. the order d-1 context):
+
+      p_s(x) = (n_s(x) + u_s * p_s'(x)) / (N_s + u_s),   and p_s = p_s' if N_s = 0.
+
+  A context that does not exist yet (t < d) is skipped, which is the same as
+  N_s = 0.
+* Byte t is predicted by the highest existing order, min(D, t), coded with
+  -log2 p(x_t) bits, and only then counted: n_s(x_t) += 1 in the context s of
+  every existing order 0..min(D, t).
+* ``split_pos = floor(split * n)`` computed in float64; the prefix is the bytes
+  t < split_pos and the suffix the bytes t >= split_pos.
+"""
+
+import math
+from fractions import Fraction
+
+ALPHABET_SIZE = 256
+
+
+def _check_order(order):
+    if not isinstance(order, int) or isinstance(order, bool) or order < 0:
+        raise ValueError(f"order must be a non-negative int, got {order!r}")
+
+
+def context_at(data, t, d):
+    """The order-d context of position t: the d bytes before t, oldest first."""
+    if t < d:
+        raise ValueError(f"order-{d} context does not exist at position {t}")
+    return bytes(data[t - d : t])
+
+
+def count_tables(data, end, order):
+    """Counts of every order 0..order built from the bytes ``data[0:end]``.
+
+    Returns a list indexed by order d of dicts {context bytes: {symbol: count}}.
+    Each position t < end adds one count to the context of every existing
+    order 0..min(order, t).
+    """
+    _check_order(order)
+    tables = [{} for _ in range(order + 1)]
+    for t in range(end):
+        x = data[t]
+        for d in range(min(order, t) + 1):
+            counts = tables[d].setdefault(context_at(data, t, d), {})
+            counts[x] = counts.get(x, 0) + 1
+    return tables
+
+
+def distribution(data, t, order, exact=False):
+    """The full 256-way prediction for byte t, from the counts of bytes < t.
+
+    ``t`` may be anything in 0..len(data) (t = len(data) predicts the byte after
+    the end). The counts are rebuilt from scratch on every call, so this is slow
+    (O(t * D)), but it shares no bookkeeping with ``code_lengths``.
+    With ``exact=True`` the probabilities are ``fractions.Fraction``s.
+    """
+    data = bytes(data)
+    _check_order(order)
+    if not 0 <= t <= len(data):
+        raise ValueError(f"position {t} outside 0..{len(data)}")
+    tables = count_tables(data, t, order)
+    base = Fraction(1, ALPHABET_SIZE) if exact else 1.0 / ALPHABET_SIZE
+    p = [base] * ALPHABET_SIZE  # order -1
+    for d in range(min(order, t) + 1):
+        counts = tables[d].get(context_at(data, t, d), {})
+        total = sum(counts.values())
+        distinct = len(counts)
+        if total == 0:
+            continue  # p_s = p_parent
+        p = [
+            (counts.get(x, 0) + distinct * p[x]) / (total + distinct)
+            for x in range(ALPHABET_SIZE)
+        ]
+    return p
+
+
+class _Table:
+    """Next-byte counts of one context, with its total kept alongside."""
+
+    __slots__ = ("counts", "total")
+
+    def __init__(self):
+        self.counts = {}
+        self.total = 0
+
+    def add(self, x):
+        self.counts[x] = self.counts.get(x, 0) + 1
+        self.total += 1
+
+
+def code_lengths(data, order):
+    """Per-byte code lengths -log2 p(x_t) in bits, computed incrementally.
+
+    Only the coded byte's probability is needed, so each position walks the
+    chain of contexts from order 0 up to min(order, t), then updates them.
+    """
+    data = bytes(data)
+    _check_order(order)
+    tables = [{} for _ in range(order + 1)]
+    bits = []
+    for t, x in enumerate(data):
+        contexts = [context_at(data, t, d) for d in range(min(order, t) + 1)]
+        p = 1.0 / ALPHABET_SIZE  # order -1
+        for d, ctx in enumerate(contexts):
+            table = tables[d].get(ctx)
+            if table is None or table.total == 0:
+                continue  # p_s = p_parent
+            distinct = len(table.counts)
+            p = (table.counts.get(x, 0) + distinct * p) / (table.total + distinct)
+        bits.append(-math.log2(p))
+        for d, ctx in enumerate(contexts):
+            tables[d].setdefault(ctx, _Table()).add(x)
+    return bits
+
+
+def split_position(n, split):
+    """floor(split * n) with split a float64 in [0, 1]."""
+    split = float(split)
+    if not 0.0 <= split <= 1.0:
+        raise ValueError(f"split must be in [0, 1], got {split!r}")
+    return int(math.floor(split * n))
+
+
+def effective_order(reduce, order):
+    """The model order a ``--reduce`` spec runs at (only ``none`` and ``depth:d``)."""
+    _check_order(order)
+    if reduce == "none":
+        return order
+    if reduce.startswith("depth:"):
+        d = int(reduce[len("depth:") :])
+        if d < 0:
+            raise ValueError(f"depth must be >= 0, got {reduce!r}")
+        return min(d, order)
+    raise NotImplementedError(f"reference model has no reduce spec {reduce!r}")
+
+
+def prefix_counts(data, order, split):
+    """Order-``order`` counts from the prefix.
+
+    Returns {context bytes: {next byte: count}} over the pairs
+    (data[t-order:t], data[t]) with order <= t < split_pos.
+    """
+    data = bytes(data)
+    _check_order(order)
+    end = split_position(len(data), split)
+    counts = {}
+    for t in range(order, end):
+        table = counts.setdefault(context_at(data, t, order), {})
+        table[data[t]] = table.get(data[t], 0) + 1
+    return counts
+
+
+def counts_tsv(counts):
+    """Render ``prefix_counts`` output in the ``ctc counts`` TSV format.
+
+    No header; one line per context, sorted by context bytes. Field 1 is the
+    context as lowercase hex, oldest byte first (empty for order 0); then one
+    tab-separated ``SS:C`` field per symbol (SS = 2 lowercase hex digits,
+    C = decimal count), symbols ascending. Every line ends with "\\n"; no
+    contexts gives the empty string.
+    """
+    lines = []
+    for ctx in sorted(counts):
+        fields = [ctx.hex()]
+        for sym, c in sorted(counts[ctx].items()):
+            if c < 1:
+                raise ValueError(f"count {c} < 1 for context {ctx.hex()}")
+            fields.append(f"{sym:02x}:{c}")
+        lines.append("\t".join(fields) + "\n")
+    return "".join(lines)
+
+
+def evaluate(data, order, split, reduce="none", file=None, seed=None):
+    """The metrics ``ctc eval --json`` reports, except ``runtime_s``.
+
+    ``n_ctx`` counts distinct order-``order`` contexts (the --order value, also
+    under ``depth:d``) that were followed by at least one byte in the prefix.
+    """
+    data = bytes(data)
+    n = len(data)
+    split_pos = split_position(n, split)
+    bits = code_lengths(data, effective_order(reduce, order))
+    prefix_bits = math.fsum(bits[:split_pos])
+    suffix_bits = math.fsum(bits[split_pos:])
+    return {
+        "file": file,
+        "order": order,
+        "split": float(split),
+        "reduce": reduce,
+        "seed": seed,
+        "n_bytes": n,
+        "split_pos": split_pos,
+        "prefix_bits": prefix_bits,
+        "suffix_bits": suffix_bits,
+        "total_bits": math.fsum(bits),
+        "heldout_bpb": suffix_bits / (n - split_pos) if n > split_pos else None,
+        "n_ctx": len(prefix_counts(data, order, split)),
+    }
