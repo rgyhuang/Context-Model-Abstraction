@@ -1,9 +1,10 @@
 """M1 check: round trip and size check on all 25 corpus files.
 
-For each file and each spec (order 5 with `none` and `depth:0..4`) this runs
-`ctc check` (compress, decompress, byte compare, real size vs ideal length,
-two-sided) and `ctc eval --split 0.5` (heldout_bpb), and writes
-results/m1_check.csv.
+For each file, each order D in (4, 5) and each spec (`none` and `depth:0..D-1`)
+this runs `ctc check` (compress, decompress, byte compare, real size vs ideal
+length, two-sided) and `ctc eval --split 0.5` (heldout_bpb), and writes
+results/m1_check.csv. Both orders are recorded because CLAUDE.md pre-registers
+D = 5 (primary) and D = 4 (secondary) for the grid.
 
 Refuses to run on a dirty tree, so every row's git_rev names committed code.
 
@@ -23,8 +24,13 @@ from harness.corpus import REPO_ROOT, corpus_files
 
 CTC = REPO_ROOT / "ctc" / "target" / "release" / "ctc"
 OUT = REPO_ROOT / "results" / "m1_check.csv"
-ORDER = 5
-SPECS = ["none"] + [f"depth:{d}" for d in range(ORDER)]
+ORDERS = (4, 5)
+
+
+def specs(order: int) -> list[str]:
+    return ["none"] + [f"depth:{d}" for d in range(order)]
+
+
 COLUMNS = [
     "file", "corpus", "kind", "order", "reduce", "n_bytes", "real_bytes",
     "ideal_bits", "quant_bits", "n_below_floor", "ideal_bpb", "quant_bpb",
@@ -46,10 +52,10 @@ def _ctc(*args: str) -> dict:
     return json.loads(r.stdout)
 
 
-def run_one(f, spec: str) -> dict:
+def run_one(f, order: int, spec: str) -> dict:
     rel = f.relpath
-    c = _ctc("check", rel, "--order", str(ORDER), "--reduce", spec, "--json")
-    e = _ctc("eval", rel, "--order", str(ORDER), "--split", "0.5", "--reduce", spec,
+    c = _ctc("check", rel, "--order", str(order), "--reduce", spec, "--json")
+    e = _ctc("eval", rel, "--order", str(order), "--split", "0.5", "--reduce", spec,
              "--seed", "0", "--json")
     row = {k: c.get(k) for k in COLUMNS if k in c}
     row.update(file=f.name, corpus=f.corpus, kind=f.kind, heldout_bpb=e["heldout_bpb"],
@@ -70,7 +76,7 @@ def main() -> int:
         print("m1_check: working tree has uncommitted changes; commit first", file=sys.stderr)
         return 1
     files = corpus_files()
-    jobs = [(f, s) for f in files for s in SPECS]
+    jobs = [(f, o, s) for f in files for o in ORDERS for s in specs(o)]
     with ThreadPoolExecutor(max_workers=8) as pool:
         rows = list(pool.map(lambda j: run_one(*j), jobs))
     head = _git("rev-parse", "--short=12", "HEAD")
@@ -87,7 +93,7 @@ def main() -> int:
     print(f"m1_check: wrote {len(rows)} rows to {OUT.relative_to(REPO_ROOT)}; "
           f"{len(bad)} failed")
     for r in bad:
-        print(f"  FAILED {r['file']} {r['reduce']}", file=sys.stderr)
+        print(f"  FAILED {r['file']} D={r['order']} {r['reduce']}", file=sys.stderr)
     return 1 if bad else 0
 
 
