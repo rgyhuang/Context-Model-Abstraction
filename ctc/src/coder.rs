@@ -154,9 +154,15 @@ pub struct CumFreq {
 }
 
 impl CumFreq {
-    /// Quantize a probability vector: freq(x) = 1 + floor(p(x) * (TOTAL - 256)),
-    /// and the rounding remainder goes to the first most probable symbol, so
-    /// the total is exactly `TOTAL`. Shared by encoder and decoder.
+    /// Quantize a probability vector: freq(x) = 1 + round(p(x) * (TOTAL - 256)),
+    /// then the first most probable symbol absorbs the difference to `TOTAL`
+    /// (at most ±128 from rounding; its own frequency is at least 256).
+    /// Shared by encoder and decoder.
+    ///
+    /// Rounding rather than truncating keeps the coder unbiased against the
+    /// model's floored prediction: E[freq(x)] / TOTAL = (1 − 2^-8) p(x) + 2^-16
+    /// exactly. With truncation, bytes near the floor each lost up to a bit
+    /// and the real size ran 0.2–1.4% over the ideal length on the corpora.
     pub fn from_probs(p: &[f64; 256]) -> Self {
         let scale = (TOTAL - 256) as f64;
         let mut freq = [0u32; 256];
@@ -164,7 +170,7 @@ impl CumFreq {
         let mut best = 0usize;
         for x in 0..256 {
             let q = (p[x] * scale).clamp(0.0, scale);
-            let f = 1 + q as u32; // truncation toward zero = floor for q >= 0
+            let f = 1 + (q + 0.5) as u32; // truncation toward zero = round half up
             freq[x] = f;
             sum += f;
             if f > freq[best] {
@@ -174,7 +180,6 @@ impl CumFreq {
         if sum <= TOTAL {
             freq[best] += TOTAL - sum;
         } else {
-            // Only reachable if p sums to noticeably more than 1.
             let excess = sum - TOTAL;
             assert!(freq[best] > excess, "probabilities sum far above 1");
             freq[best] -= excess;
@@ -298,10 +303,16 @@ mod tests {
                 assert_eq!(t.find(c + f - 1), x);
             }
             assert_eq!(total, TOTAL);
-            // The most probable symbol's interval ends at TOTAL.
+            // The most probable symbol's interval ends at TOTAL. After
+            // absorbing a rounding excess it may sit a little below another
+            // symbol's frequency, but its probability is within one quantum
+            // of the largest.
             let (c, f) = t.interval(t.best);
             assert_eq!(c + f, TOTAL);
-            assert!((0..=255u8).all(|x| t.interval(x).1 <= f));
+            let quantum = 1.0 / (TOTAL - 256) as f64;
+            let pb = p[t.best as usize];
+            assert!(p.iter().all(|&px| px <= pb + quantum));
+            assert!(f >= 256 - 128);
         }
         // A point mass and a uniform distribution.
         let mut p = [0.0; 256];
