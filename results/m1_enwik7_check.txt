@@ -1,0 +1,3 @@
+{"file": "data/enwik8/enwik7", "order": 5, "reduce": "none", "n_bytes": 10000000, "real_bytes": 2614275, "ideal_bits": 21221620.920865815, "quant_bits": 20913767.22449842, "n_below_floor": 70363, "real_bpb": 2.09142, "ideal_bpb": 2.1221620920865814, "quant_bpb": 2.091376722449842, "real_minus_ideal_pct": -1.4486213000042258, "real_minus_quant_pct": 0.002069333071050405, "ideal_matches_eval": true, "roundtrip_ok": true, "size_ok": true, "coder_ok": true, "git_rev": "15ab783cf691", "runtime_s": 26.097358584}
+       26.10 real        25.83 user         0.25 sys
+           240549888  maximum resident set size
