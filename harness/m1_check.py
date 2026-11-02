@@ -63,7 +63,8 @@ def main() -> int:
     args = ap.parse_args()
     subprocess.run(["cargo", "build", "--release", "--quiet", "--manifest-path",
                     str(REPO_ROOT / "ctc" / "Cargo.toml")], check=True)
-    dirty = bool(_git("status", "--porcelain", "--untracked-files=no"))
+    # Modified or untracked files in anything that produces the numbers.
+    dirty = bool(_git("status", "--porcelain", "--", "ctc", "harness", "scripts", "configs"))
     if dirty and not args.allow_dirty:
         print("m1_check: working tree has uncommitted changes; commit first", file=sys.stderr)
         return 1

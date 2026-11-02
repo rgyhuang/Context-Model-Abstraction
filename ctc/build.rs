@@ -10,12 +10,20 @@ fn git(args: &[&str]) -> Option<String> {
 
 fn main() {
     let rev = git(&["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".into());
-    let dirty = git(&["status", "--porcelain", "--untracked-files=no"])
+    // Any modified or untracked file inside the crate (target/ is ignored).
+    let dirty = git(&["status", "--porcelain", "--", "."])
         .map(|s| !s.is_empty())
         .unwrap_or(false);
     let suffix = if dirty { "-dirty" } else { "" };
     println!("cargo:rustc-env=CTC_GIT_REV={rev}{suffix}");
-    for p in ["../.git/HEAD", "../.git/index", "../.git/refs", "src"] {
+    for p in [
+        "../.git/HEAD",
+        "../.git/index",
+        "../.git/refs",
+        "src",
+        "tests",
+        "Cargo.toml",
+    ] {
         println!("cargo:rerun-if-changed={p}");
     }
 }
