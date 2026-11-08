@@ -153,6 +153,76 @@ def code_lengths(data, order):
     return bits
 
 
+def code_lengths_reduced(data, order, split_pos, build):
+    """Per-byte code lengths when order D is reduced at the split (CLAUDE.md, Model).
+
+    ``build(top)`` is called once, at position ``split_pos``, with the order-D
+    tables {context: _Table} built from the prefix. It returns the new
+    {context: _Table}, where contexts of a group share one _Table object, and
+    whether contexts first seen afterwards get their own tables (``grow``).
+
+    Before the split nothing is reduced. Afterwards a context absent from the
+    structure backs off to order D-1, a grouped context reads and updates its
+    group's table, and its parent is still its own order D-1 context, because
+    the parent is looked up from the context's own bytes.
+    """
+    data = bytes(data)
+    _check_order(order)
+    tables = [{} for _ in range(order + 1)]
+    grow = True
+    bits = []
+    for t, x in enumerate(data):
+        if t == split_pos:
+            tables[order], grow = build(tables[order])
+        contexts = [context_at(data, t, d) for d in range(min(order, t) + 1)]
+        p = 1.0 / ALPHABET_SIZE  # order -1
+        for d, ctx in enumerate(contexts):
+            table = tables[d].get(ctx)
+            if table is None or table.total == 0:
+                continue  # p_s = p_parent
+            distinct = len(table.counts)
+            p = (table.counts.get(x, 0) + distinct * p) / (table.total + distinct)
+        bits.append(-math.log2(floored(p)))
+        for d, ctx in enumerate(contexts):
+            if d == order and not grow and ctx not in tables[order]:
+                continue  # frozen: no new order-D contexts
+            tables[d].setdefault(ctx, _Table()).add(x)
+    return bits
+
+
+def freeze(top):
+    """``none-frozen``: keep the prefix's tables, add no new contexts."""
+    return top, False
+
+
+def prune_count(m):
+    """``prune-count:m``: drop contexts seen fewer than m times; add no new ones."""
+
+    def build(top):
+        return {c: t for c, t in top.items() if t.total >= m}, False
+
+    return build
+
+
+def grouped(groups, grow=False):
+    """``group:`` with ``groups`` = {context: group id}: pool each group's counts."""
+
+    def build(top):
+        if set(groups) != set(top):
+            raise ValueError("group map must cover exactly the prefix's contexts")
+        shared = {}
+        result = {}
+        for ctx in sorted(top):
+            table = shared.setdefault(groups[ctx], _Table())
+            for x, c in top[ctx].counts.items():
+                table.counts[x] = table.counts.get(x, 0) + c
+                table.total += c
+            result[ctx] = table
+        return result, grow
+
+    return build
+
+
 def split_position(n, split):
     """floor(split * n) with split a float64 in [0, 1]."""
     split = float(split)
