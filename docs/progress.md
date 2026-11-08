@@ -19,6 +19,8 @@ The three questions from the morning session were answered by Roy as follows and
 
 **Next: M3, due today (Nov 8), on the grid and plots.** `harness/grid.py` and `harness/plot.py` don't exist yet. Results freeze Nov 13.
 
+**M3 planning note (timing only, not a results row: a scratch script calling the clustering code at commit `bcd6ef8`).** On book1 at D = 5, with 13,912 points after the pre-pass, L = 0, one restart and k = 1,365 (n/64): `agglomerate` took 1.5 s and yields every k, KL k-means 2.5 s, OCHS 1.4 s, L1 and L2 about 2 minutes each, and both EMDs about 3.5 minutes each. The cost grows with k and with the 3 restarts and 3 seeds, so flat k-means with EMD, L1 or L2 won't fit the full grid. Use L ≥ 1 for those, or cap k, as the Scale note in CLAUDE.md anticipates.
+
 **What's left unverified.** Slonim & Tishby's paper couldn't be downloaded (the connection timed out). The agglomerative criterion comes from CLAUDE.md and is pinned by the required identity test (hindsight cost = entropy difference = N_g × weighted JS).
 
 ## Decisions (with reasons)
