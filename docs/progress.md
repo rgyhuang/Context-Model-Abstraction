@@ -2,7 +2,8 @@
 
 ## Open questions for Roy
 
-1. **(Low priority, decide after the M3 plots.)** Only order-D contexts are reduced, so every grouping curve starts at `none` and can go left only as far as the cost of orders 0..D−1, where `depth:D−1` sits. If the M3 plots show that floor dominating the memory axis, promote "grouping orders below D" from P2 to P1?
+1. **Which α should the adaptive merge cost use for RQ3? Please decide before the RQ3 runs in M3.** The calibration CLAUDE.md asks for ([summary](../results/m2_calibration_summary.csv)) shows the default α = 1/2 (KT) is not trustworthy for ranking merges. On pairs a clustering actually has to decide, its rank correlation with the true Witten–Bell change in bits averages −0.14 across 3 files × 2 orders, and it overstates the average saving (−7.6 bits predicted, −2.5 real). α = 1/256 averages +0.31 and the hindsight cost +0.24. **Recommendation:** run the RQ3 "stop when no merge saves bits" setting at α = 1/256 as primary, and report α = 1/2 alongside it, fixed now before any RQ3 result exists. CLAUDE.md's default is unchanged until you decide: the code takes α as a parameter, default 1/2.
+2. **(Low priority, decide after the M3 plots.)** Only order-D contexts are reduced, so every grouping curve starts at `none` and can go left only as far as the cost of orders 0..D−1, where `depth:D−1` sits. If the M3 plots show that floor dominating the memory axis, promote "grouping orders below D" from P2 to P1?
 
 ## Resolved 2026-11-02 (afternoon session)
 
@@ -12,18 +13,36 @@ The three questions from the morning session were answered by Roy as follows and
 2. **Order → run both D = 5 (primary) and D = 4 (secondary), pre-registered before any grouping result exists.** At D = 5, `depth:D−1` is the point to beat and RQ1 coincides with RQ3; at D = 4 `none` beats `depth:3` by ~6% on text, giving RQ1 its classic trade-off and better-populated contexts for RQ2. Recorded in CLAUDE.md (Evaluation protocol, M3). `m1_check` now records both orders.
 3. **Renamed `claude.md` → `CLAUDE.md`** (`git mv`). The root LaTeX build artifacts were deleted (already gitignored).
 
-## Status (2026-11-02)
+## Status (2026-11-08)
 
-**M1 is done, plus the follow-ups above.** The model (with the coder's floor), range coder, `eval`, `compress`/`decompress` with `none` and `depth:d`, and `counts` output are implemented. All 25 files round-trip at D = 4 and D = 5, and both size checks (two-sided) pass on every row of `results/m1_check.csv`.
+**M2 is done** (two days past its Nov 6 date). Every baseline, `group:FILE` with `+grow`, the memory model, the distances, the clustering methods and the calibration check are implemented and tested. All 25 corpus files round-trip under every method and pass both two-sided size checks (`ctc/tests/corpus.rs`).
 
-**Next: M2, due Fri Nov 6.**
-- `memory.rs` (the memory model) and the `memory_bytes` and `hindsight_loss_bits` columns in `eval`.
-- The baselines `none-frozen`, `prune-count`, `prune-greedy`, `hash` and `random`.
-- `group:FILE` with `+grow`. The grouped context backs off to its own parent, per CLAUDE.md.
-- The header encoding for those specs. `reduce.rs` already parses them and refuses them with a "planned for M2" message.
-- The Python distances and clustering, with tests, and the adaptive-cost calibration check.
+**Next: M3, due today (Nov 8), on the grid and plots.** `harness/grid.py` and `harness/plot.py` don't exist yet. Results freeze Nov 13.
+
+**What's left unverified.** Slonim & Tishby's paper couldn't be downloaded (the connection timed out). The agglomerative criterion comes from CLAUDE.md and is pinned by the required identity test (hindsight cost = entropy difference = N_g × weighted JS).
 
 ## Decisions (with reasons)
+
+### M2 (2026-11-08)
+
+- **The reduced structure is built once, at the split; before it every method runs the full model.** That follows CLAUDE.md, and it means `prefix_bits` is the same across methods, so `heldout_bpb` differences come only from the reduction (`depth:d` aside, which is shallower from the start).
+- **`random:k` is balanced: a seeded shuffle of the sorted contexts, then position mod k.** CLAUDE.md's test needs k = n_ctx to reproduce `none-frozen`, so `random:k` has to be a bijection there. Independent uniform draws would not be.
+- **A group file applied at the split must list exactly the prefix's contexts, or `ctc` refuses it.** A listed context the prefix never saw would mean the clustering read the suffix, so this doubles as a leakage guard.
+- **Bits per grouped context use the actual number of groups** (⌈log2 n_groups⌉), not the k requested. `hash:K` charges all K tables even if a slot is never used.
+- **`n_groups` is the number of order-D count tables held after the build:** the groups, K for `hash:K`, the surviving contexts for pruning and `none-frozen`, and 0 for `depth:d` with d < D. `memory_bytes` is the total; `memory_lower_bytes` is orders below D, which is the floor to mark on the plots.
+- **`--mem-ctx-bytes` and `--mem-map-factor`** let the pre-freeze sensitivity plots change the constants without changing the memory code.
+- **`--apply-at-start`** applies a group file from the first byte. CLAUDE.md's calibration needs "the exact Witten–Bell bits lost when only that pair is merged" on the prefix, and the structure normally appears only at the split.
+- **Compressed format v2** stores the split, the spec's parameters, the seed for `random:`, and a 32-bit hash of the group file. A group file is side information: the decoder must be handed the same file and refuses a different one.
+- **`prune-greedy` ranks by KL, so a file it compressed is guaranteed to decode only with the same binary** (libm logs). Other methods keep logs out of the coding path.
+- **Class tree.** A letter byte has an edge to its case pair, and the pair has an edge to the letter class; every other byte has one edge to its class; each class has an edge to the root. All weights are 1. So a↔A is 2, a↔b is 4, 0↔1 is 2, and a letter to a non-letter is 5. Whitespace is space, tab, LF, VT, FF and CR; control is the other bytes below 0x20 plus 0x7F.
+- **k-means++ sampling** is ∝ N_s · d² for feature distances. For KL it is ∝ the hindsight merge cost, which is already in bits and already squared-like (KL is a Bregman divergence). The best of 3 restarts is the lowest weighted within-cluster sum of squares (Ganzfried & Sandholm) for feature distances and the lowest hindsight loss for KL.
+- **Empty clusters are refilled with the point furthest from its centroid.** That point's cost falls to zero, so the KL objective stays monotone (tested).
+- **Agglomeration runs each cell independently, then interleaves the merge lists cheapest-next-first.** Cells don't interact, so this is exactly the global greedy order, and far cheaper than one big priority queue. When the cells are used up, the remaining clusters in each bucket merge freely, so one run reaches every k down to one group per bucket. The no-gain stop never crosses into that phase unless every cell merged at a saving.
+- **Algorithm 3 skips empty clusters.** An empty cluster's sum of distances is 0, which would otherwise attract every point. Member weights apply to feature distances only, because a merge cost is already in bits.
+- **The lossless pre-pass runs inside each bucket,** so a grouping at L ≥ 1 can never mix buckets. `harness/__init__.py` pins BLAS threads, as CLAUDE.md asks.
+- **The reference model now covers `none-frozen`, `prune-count` and `group:`,** so the new `eval` semantics have the same independent check as the base model. It was written from the spec text in CLAUDE.md.
+
+### M1 and earlier
 
 - **The coder's floor is part of the model (2026-11-02, Roy's call; see Resolved above).** `Model::prob`/`distribution` return the Witten–Bell blend p; `model::floored` maps it to p′ = (1 − 2⁻⁸)p + 2⁻¹⁶; `eval` and `compress`'s `ideal_bits` charge −log2 p′; the coder quantizes p with `freq = 1 + round(p·(2¹⁶−256))`, the most probable symbol absorbing the ±128 rounding difference. The Python reference model has the same split (`blend` vs `distribution`/`code_lengths`) with hand-worked exact fractions. Compressed bytes changed only through the rounding; the floor itself changes only what `eval` reports.
 - **Two orders, D = 5 and D = 4 (2026-11-02, Roy's call).** Fixed before any grouping result; see CLAUDE.md.
@@ -57,6 +76,25 @@ The three questions from the morning session were answered by Roy as follows and
 
 ## Results so far
 
+### Adaptive-cost calibration (M2)
+
+From [`results/m2_calibration_summary.csv`](../results/m2_calibration_summary.csv), per-pair data in [`m2_calibration.csv`](../results/m2_calibration.csv), commit `73ee2b531ff1`, seed 0, split 0.5. Files paper2, progc and obj2 at D = 5 and D = 4, 100 pairs per file and order in each stratum. Each pair shares the same most frequent next byte. Each row compares a proxy with the exact change in prefix bits under Witten–Bell when only that pair shares a table from the first byte.
+
+Spearman correlation between the proxy and the true change in bits, mean over the 6 file × order combinations (min, max in parentheses):
+
+| Proxy | Pairs a clustering must decide (both seen ≥ 3 times, different p) | All candidate pairs |
+|---|---|---|
+| Adaptive, α = 1/2 (KT) | −0.14 (−0.29, −0.06) | −0.08 (−0.37, +0.22) |
+| Adaptive, α = 1/16 | +0.04 (−0.06, +0.14) | −0.07 (−0.35, +0.21) |
+| Adaptive, α = 1/256 | +0.31 (+0.08, +0.54) | −0.01 (−0.35, +0.16) |
+| Hindsight merge cost | +0.24 (+0.05, +0.52) | +0.02 (−0.16, +0.14) |
+
+- **On contexts seen once, no proxy ranks merges well.** They are most of the uniform sample, and the true change depends on what the parent already predicts, which none of these costs can see. The true change runs from about −15 to +4 bits while the KT proxy for two singletons is the constant −1.57.
+- **Merging usually helps these rare contexts.** The true change is negative on 94% of all candidate pairs and 65% of the decision pairs, which is the RQ3 effect.
+- **α = 1/2 overstates the saving** (−7.6 bits predicted against −2.5 real on decision pairs) and ranks in the wrong direction. See question 1 above.
+
+### M1
+
 Everything below is from [`results/m1_check.csv`](../results/m1_check.csv), commit `f0b22e8df2f9` (floored model, rounding quantizer), split 0.5, seed 0. The file covers 25 files × {D = 5: `none`, `depth:0..4`; D = 4: `none`, `depth:0..3`} = 275 rows. Every row round-trips and passes both two-sided size checks; real vs ideal is −0.015% to +0.14% on every row from a file over 50 KB (the small files' remainder is the ~10-byte header).
 
 Mean `heldout_bpb` over the 24 distinct files, a sanity check rather than an experiment (`depth:d` at D = 5 and `none` at D = d are the same model, so the D = 4 table is the lower part of the D = 5 one):
@@ -76,6 +114,7 @@ Mean `heldout_bpb` over the 24 distinct files, a sanity check rather than an exp
 
 ## AI-use log
 
+- **2026-11-08.** Claude Code (Claude Opus 5.5), one agent, no subagents. Built M2: `ctc/src/memory.rs`, the top-order modes in `model.rs`, `reduce.rs` (every baseline, `group:FILE`, `+grow`, hindsight loss), `eval` and the v2 file format; `harness/distances.py`, `clustering.py`, `make_groups.py`, `calibrate.py`; the reduction support in `reference_model.py`; the new Rust and Python tests; and this log's entries. Read Brown et al. 2015, Johanson et al. 2013, Ganzfried & Sandholm 2014, Bartlett et al. 2010 and Dhillon et al. 2003 before implementing. Updated the CLI list in `CLAUDE.md` and the `README.md` and per-directory notes.
 - **2026-11-02, evening.** Claude Code (Claude Opus 5.5), one agent, no subagents. Wrote the root `README.md` (project summary, repository outline, quick start; every command in it was run first), plus agent notes in `ctc/CLAUDE.md`, `harness/CLAUDE.md`, `results/CLAUDE.md` and `docs/CLAUDE.md`, and this log entry. No code changed.
 - **2026-11-02, afternoon.** GitHub Copilot in VS Code (Claude), one agent, no subagents. Reviewed the morning's three open questions against `results/m1_check.csv` and the Rust source, explained why each mattered, and, on Roy's go-ahead, implemented the resolutions: `model::floored` and the floored `eval`/`ideal_bits`, the rounding quantizer and its invariant test, the two-sided size check, the reference model's `blend`/`distribution` split with new hand-worked fractions, the D = 4 rows in `m1_check`, the CLAUDE.md Model/Evaluation/M3 edits, the `CLAUDE.md` rename, and this log entry. Also, in the morning, revised `CLAUDE.md` after reading the Johanson 2013, Ganzfried & Sandholm 2014, Brown et al. 2015 and Bartlett et al. 2010 papers and Mahoney's DCE (corpus file counts, `ptt5` = `pic`, class-tree metric, grouped-context back-off, α knob and calibration for the adaptive cost, k-means seeding without smoothing, `+grow`, memory floor, scale notes, references).
 - **2026-11-02, morning.** Claude Code (Claude Opus 5.5) built M1 with two Claude Opus subagents.

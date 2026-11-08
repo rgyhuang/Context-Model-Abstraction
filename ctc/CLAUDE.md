@@ -11,21 +11,22 @@ The `ctc` binary and library: the context model, range coder, evaluation and com
 | `src/codec.rs` | File header, the `compress` and `decompress` loops, and the size checks (`size_ok` against eval, `coder_ok` against the quantized length) |
 | `src/eval.rs` | `evaluate`: ideal code length split into prefix and suffix at `split_pos = floor(split·n)`; `n_ctx` |
 | `src/counts.rs` | Order-D prefix counts (`prefix_snapshot`, `to_tsv`, `count_prefix_contexts`) |
-| `src/reduce.rs` | `ReduceSpec`. Every SPEC from the root CLAUDE.md parses, but only `none` and `depth:d` run |
+| `src/reduce.rs` | `ReduceSpec` and `Reducer`: builds each memory-saving method at the split from prefix counts, computes `hindsight_loss_bits` and `n_distinct`, parses group files, and encodes the method in the file header |
+| `src/memory.rs` | `MemoryModel`: the memory model, and the only place memory is computed. `report()` gives the total and the breakdown (`lower_bytes`, `top_ctx_bytes`, `top_table_bytes`) |
 | `src/main.rs` | CLI (`counts`, `eval`, `compress`, `decompress`, `check`), argument parsing and the JSON writer |
 | `src/lib.rs` | Module list and `GIT_REV` |
 | `build.rs` | Sets `CTC_GIT_REV` from `git rev-parse`, adding `-dirty` if any file under `ctc/` is modified or untracked |
 | `tests/roundtrip.rs` | Edge inputs, low-entropy inputs, determinism, no leakage from the suffix, `depth:d` = order d, split extremes, unsupported specs refused |
-| `tests/corpus.rs` | All 25 corpus files at D = 5 with `none` and `depth:2`, in parallel threads. It fails, rather than skips, if `data/` is missing |
+| `tests/corpus.rs` | All 25 corpus files at D = 5 with every method, in parallel threads, checking the round trip and both size checks (about 30 s). It fails, rather than skips, if `data/` is missing |
+| `tests/reduce.rs` | The identities the root CLAUDE.md requires (identity group and `random:k` at k = n_ctx reproduce `none-frozen`, a collision-free `hash:K` reproduces `none`), hindsight loss against brute force, memory, group-file validation, the calibration run |
 | `tests/common/mod.rs` | The shared round-trip check used by both test files |
 
-`src/memory.rs`, the memory model and the only place memory is computed, arrives in M2.
 
 ## Per-byte data flow
 
 Encoder and decoder run this same sequence:
 
-1. `model.prepare()` looks up, or creates, the table of every existing order. The order-d context exists only when position t ≥ d. The table indices are stored in `cur[0..=D]`.
+1. `model.prepare()` looks up, or creates, the table of every existing order. The order-d context exists only when position t ≥ d. Below order D a context always gets a table. Order D follows the current `TopMode`: `Grow` creates one, `Frozen` looks up only and backs off when missing, and `Hashed` uses slot `mix64(key) % K`. The table indices are stored in `cur[0..=D]`.
 2. `model.distribution(&mut dist)` returns the 256-way blend p. `model.prob(x)` gives the same value for a single byte, bit for bit. `eval` uses `prob` alone.
 3. `floored(p) = (1 − 2⁻⁸)·p + 2⁻¹⁶` is the model's prediction p′. `eval` and `compress`'s `ideal_bits` charge −log2 p′(x).
 4. `CumFreq::from_probs(&dist)` quantizes p to freq(x) = 1 + round(p·(2¹⁶ − 256)), so the frequencies are p′ in integer form. The most probable symbol absorbs the rounding difference, and its interval is placed last so it also gets the coder's leftover range.
@@ -46,23 +47,22 @@ Encoder and decoder run this same sequence:
 
 - **Context keys.** The last d bytes are packed into a u64, most recent byte in the low 8 bits, with `MAX_ORDER` = 8. Numeric key order is lexicographic order of the bytes read oldest first, which is the sort order of every TSV.
 - **Counts TSV.** The context in lowercase hex, oldest byte first (empty for order 0), then tab-separated `SS:count` fields, symbols ascending, lines sorted, a newline after every line. Only (context, next byte) pairs with the next byte inside the prefix are counted. `harness/counts.py` parses this format strictly.
-- **Group files** (`group:FILE.tsv`, M2): `<context hex>\t<group id>`, as written by `harness/counts.py:write_groups`.
+- **Group files** (`group:FILE.tsv`): `<context hex>\t<group id>`, as written by `harness/counts.py:write_groups`. Applied at the split, the file must list exactly the prefix's order-D contexts, or `ctc` refuses it: a listed context the prefix never saw would mean the clustering read the suffix.
 - **JSON keys.** The `eval` and `check` keys are read by `harness/m1_check.py` and `harness/tests/test_reference_model.py`. Add keys freely, but don't rename or remove one without updating those files. The key order is fixed.
 - **`n_ctx`.** The number of distinct order-D contexts (D = `--order`) followed by a byte inside the prefix, for every spec including `depth:d`.
 - **File header.**
-  - Layout: `CTC`, version byte `1`, the order D, the spec bytes (`none` = `0`; `depth:d` = `1, d`), then the input length as a LEB128 varint, followed by the coder bytes.
+  - Layout: `CTC`, version byte `2`, the order D, the spec (`Reducer::header_bytes`: a kind byte, with the top bit set for `+grow`, then parameters; `group:` stores a 32-bit hash of the group file), the split position as a LEB128 varint for specs built at the split, the input length as a LEB128 varint, then the coder bytes.
   - An empty input is the header alone.
   - Bump `VERSION` in `codec.rs` on any incompatible change.
 - **CLI.** The CLI list in the root `CLAUDE.md` must match `main.rs`, including `USAGE`. Update both together.
 
-## Adding a reduce method (M2)
+## How the reductions work
 
-- **Parsing** already exists in `reduce.rs`. To make a method run, extend `check_supported`, `header_bytes`/`from_header` and, if needed, `effective_order`, and drop it from `unsupported_specs_are_refused`.
-- **Build at the split, from prefix state only.** The split happens in `eval::evaluate` at `t == split_pos`. `compress` and `decompress` have no split yet: the split position and any group-file identity must go into the header so the decoder rebuilds the same structure.
-- **Sharing tables.** The table arena already allows many keys to point to one table: `maps[d]` maps a key to an index into `tables`. A grouped or hashed order-D context sets `cur[D]` to the shared table, and its parent stays its own `cur[D−1]`. That is the back-off rule in the root CLAUDE.md.
-- **Frozen order D.** `prepare()` currently creates a table at every order. A frozen order D must look up without inserting after the split (except under `none`, `depth:d` and `+grow`), and a missing context backs off to D−1. `hash:K` always maps to a slot.
-- **Memory and docstrings.** Memory accounting goes in `memory.rs` and nowhere else. Name the game-abstraction idea in the method's docstring.
-- **Tests** required by the root CLAUDE.md: an identity grouping and `random:k` with k = n_ctx reproduce `none-frozen`, and a collision-free `hash:K` reproduces `none`.
+- **Built once, at the split, from prefix state only.** `Reducer::apply` runs at `t == split_pos`, in `eval::evaluate_with` and in both `compress` and `decompress`. Before the split every method runs the same full model, so `prefix_bits` matches across methods (`depth:d` aside).
+- **Sharing tables.** `maps[d]` maps a key to an index into the `tables` arena, so many keys can point to one table. A grouped context sets `cur[D]` to the shared table, and its parent stays its own `cur[D−1]`, which is the back-off rule in the root CLAUDE.md. `harness/tests/test_reference_reduced.py` checks this against hand-worked fractions.
+- **Metrics vs coding.** `apply(model, metrics = true)` also computes `hindsight_loss_bits`, using logs. The coding paths call it with `false`, keeping logs out, with one exception: `prune-greedy`'s ranking uses logs, so a file it compressed is only guaranteed to decode with the same binary.
+- **`--apply-at-start`** applies a `group:` file before the first byte, for the adaptive-cost calibration only (`harness/calibrate.py`). Nothing is built at the split in that mode, so the `n_ctx`, `n_distinct` and `n_groups` fields are 0.
+- **Adding a new method:** a `ReduceSpec` variant with parse and display, a case in `Reducer::apply`, header encoding in `header_bytes`/`from_header`, memory accounting in `memory.rs` only, and a docstring naming the game-abstraction idea. If it changes the header layout, bump `VERSION` in `codec.rs`.
 
 ## Commands and gotchas
 

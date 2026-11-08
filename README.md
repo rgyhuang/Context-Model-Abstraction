@@ -14,7 +14,7 @@ The compressor is a test bed for abstraction methods, not a competitor to PPMd o
 
 ## Status
 
-Milestone M1 is done. It covers the context model, the range coder, the `eval`, `compress`, `decompress` and `counts` commands, and the unbounded and depth-limited baselines. All 25 corpus files round-trip, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M2 is next: the memory model, the remaining baselines, and the Python distances and clustering. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
+Milestones M1 and M2 are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, and the Python distances and clustering. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M3 is next: the grid on Calgary and Canterbury and the memory-versus-compression plots. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Repository layout
 
@@ -30,7 +30,8 @@ ctc/                 Rust crate and command-line tool `ctc`: the model, range co
   src/codec.rs       Compressed-file format, compress and decompress loops, size checks
   src/eval.rs        Ideal code length with a prefix/suffix split (heldout_bpb)
   src/counts.rs      Order-D prefix counts exported as TSV for the Python clustering
-  src/reduce.rs      Memory-saving methods (the --reduce SPEC); M1 runs none and depth:d
+  src/reduce.rs      Memory-saving methods (the --reduce SPEC), built at the split
+  src/memory.rs      The memory model, the only place memory is computed
   src/main.rs        CLI: counts, eval, compress, decompress, check
   build.rs           Embeds the git revision in the binary for result provenance
   tests/             Corpus round trips, edge cases, determinism, no-leakage tests
@@ -38,8 +39,12 @@ harness/             Python side: corpus list, file loaders, reference model, ex
   corpus.py          The 25 evaluation files and which are binary
   counts.py          Loaders and writers for the counts TSV and group files
   reference_model.py Independent Python implementation of the model, for cross-checking ctc
+  distances.py       EMD (byte order, class tree), OCHS-style L2, merge costs, L1, L2
+  clustering.py      Lossless pre-pass, k-means, agglomerative, pairwise, bucketing
+  make_groups.py     Command line: counts TSV in, group file out
+  calibrate.py       Checks the adaptive merge cost against the real model
   m1_check.py        Produces results/m1_check.csv
-  tests/             pytest suite (loaders, reference model vs. the ctc binary)
+  tests/             pytest suite (loaders, distances, clustering, reference model vs. ctc)
 scripts/
   get_data.sh        Downloads and verifies the corpora into data/
   data_manifest.sha256  SHA-256 of every corpus file
@@ -79,6 +84,11 @@ $C counts data/calgary/paper1 --order 5 --split 0.5 -o paper1.tsv        # prefi
 $C compress data/calgary/paper1 paper1.ctc --order 5 --reduce depth:3    # verifies before writing
 $C decompress paper1.ctc paper1.out
 $C check data/calgary/paper1 --order 4 --json   # round trip plus size checks, in memory
+
+# Group contexts, then evaluate the grouping
+.venv/bin/python -m harness.make_groups paper1.tsv paper1.groups.tsv \
+    --clustering kmeans --distance emd_tree --k 500 --seed 0
+$C eval data/calgary/paper1 --order 5 --split 0.5 --reduce group:paper1.groups.tsv --json
 ```
 
 Regenerate the M1 results table, which refuses to run on uncommitted code:

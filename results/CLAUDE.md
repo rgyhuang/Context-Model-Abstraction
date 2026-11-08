@@ -7,6 +7,8 @@ Every file here was produced by a committed script on a clean tree, and it recor
 | File | Produced by | Contents |
 |---|---|---|
 | `m1_check.csv` | `.venv/bin/python -m harness.m1_check` | 275 rows at commit `f0b22e8df2f9`: 25 files × (D = 5: `none`, `depth:0..4`; D = 4: `none`, `depth:0..3`), split 0.5, seed 0. Each row has the round trip and size checks plus `heldout_bpb` |
+| `m2_calibration.csv` | `.venv/bin/python -m harness.calibrate` | Per-pair comparison at commit `73ee2b531ff1`: the adaptive merge cost (α = 1/2, 1/16, 1/256) and hindsight cost against the exact Witten–Bell change in prefix bits, for 3 files × D ∈ {4, 5} × 2 strata |
+| `m2_calibration_summary.csv` | same script | Spearman correlation and sign agreement per stratum, file, order and cost |
 | `m1_enwik7_check.txt` | `/usr/bin/time -l ctc/target/release/ctc check data/enwik8/enwik7 --order 5 --json` | Timing and peak memory for enwik7, at commit `15ab783cf691`. That commit predates the floored model, so the bit counts are stale. The timing still holds |
 
 From M3, the grid writes `results/NAME.csv` for `configs/NAME.toml`, and `harness.plot` writes its plots next to it. The grid's columns, including the `mem_*` memory-model constants, are listed under "Evaluation protocol" in the root CLAUDE.md.
