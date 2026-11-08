@@ -147,3 +147,31 @@ def test_grouped_context_matches_ctc_on_the_hand_worked_case(ctc, tmp_path):
     assert got["split_pos"] == 6
     bits = ref.code_lengths_reduced(data, 2, 6, ref.grouped(groups))
     assert got["suffix_bits"] == pytest.approx(math.fsum(bits[6:]), rel=1e-12)
+
+
+def test_pair_merged_from_the_start_matches_the_reference(ctc, tmp_path):
+    """The calibration's measurement: ctc eval --apply-at-start on a pair."""
+    data = TEXT
+    f = tmp_path / "pair.bin"
+    f.write_bytes(data)
+    a, b = b"wo", b"co"
+    path = tmp_path / "pair.tsv"
+    write_groups(path, [a, b], [0, 0])
+    out = subprocess.run(
+        [str(BINARY), "eval", str(f), "--order", "2", "--split", "0.5",
+         "--reduce", f"group:{path}+grow", "--apply-at-start", "--json"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    got = json.loads(out.stdout)
+
+    def build(_top):
+        shared = ref._Table()
+        return {a: shared, b: shared}, True
+
+    bits = ref.code_lengths_reduced(data, 2, 0, build)
+    split_pos = len(data) // 2
+    assert got["prefix_bits"] == pytest.approx(math.fsum(bits[:split_pos]), rel=1e-10)
+    # Sharing a table must actually change the cost.
+    assert got["prefix_bits"] != pytest.approx(ctc(f, 2, "none")["prefix_bits"], rel=1e-9)
