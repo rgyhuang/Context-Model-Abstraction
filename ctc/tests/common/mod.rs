@@ -2,8 +2,8 @@
 #![allow(dead_code)]
 
 use ctc::codec::{coder_ok, compress, decompress, size_ok};
-use ctc::eval::evaluate;
-use ctc::reduce::ReduceSpec;
+use ctc::eval::{evaluate, split_pos};
+use ctc::reduce::{ReduceSpec, Reducer};
 
 /// SplitMix64, for seeded test inputs.
 pub fn random_bytes(n: usize, seed: u64, alphabet: u16) -> Vec<u8> {
@@ -17,6 +17,11 @@ pub fn random_bytes(n: usize, seed: u64, alphabet: u16) -> Vec<u8> {
             ((z ^ (z >> 31)) % alphabet as u64) as u8
         })
         .collect()
+}
+
+/// A reducer for a spec, with seed 0.
+pub fn reducer(spec: &ReduceSpec) -> Reducer {
+    Reducer::new(spec.clone(), 0).unwrap()
 }
 
 pub struct Outcome {
@@ -35,14 +40,38 @@ pub fn roundtrip(
     spec: &ReduceSpec,
     check_size: bool,
 ) -> Outcome {
-    let c = compress(data, order, spec).unwrap();
-    let d = decompress(&c.bytes).unwrap();
+    let r = Reducer::new(spec.clone(), 0).unwrap();
+    roundtrip_with(
+        name,
+        data,
+        order,
+        split_pos(data.len(), 0.5),
+        &r,
+        check_size,
+    )
+}
+
+pub fn roundtrip_with(
+    name: &str,
+    data: &[u8],
+    order: usize,
+    split: usize,
+    r: &Reducer,
+    check_size: bool,
+) -> Outcome {
+    let spec = &r.spec;
+    let c = compress(data, order, split, r).unwrap();
+    let group = match spec {
+        ReduceSpec::Group { path, .. } => Some(path.as_path()),
+        _ => None,
+    };
+    let d = decompress(&c.bytes, group).unwrap();
     assert!(
         d.data == data,
         "{name} order {order} {spec}: round trip differs"
     );
     assert_eq!((d.order, &d.spec), (order, spec), "{name}: header");
-    let e = evaluate(data, order, data.len(), spec).unwrap();
+    let e = evaluate(data, order, split, r).unwrap();
     assert_eq!(
         c.ideal_bits.to_bits(),
         e.total_bits().to_bits(),

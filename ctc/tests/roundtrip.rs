@@ -1,7 +1,7 @@
 //! Round trips on edge-case and synthetic inputs, determinism, and leakage.
 
 mod common;
-use common::{random_bytes, roundtrip};
+use common::{random_bytes, reducer, roundtrip};
 use ctc::codec::compress;
 use ctc::counts::{prefix_snapshot, to_tsv};
 use ctc::eval::{evaluate, split_pos};
@@ -84,11 +84,13 @@ fn low_entropy_inputs() {
 fn deterministic() {
     let data = [TEXT.repeat(20), random_bytes(20_000, 9, 64)].concat();
     for (order, spec) in specs() {
-        let a = compress(&data, order, &spec).unwrap().bytes;
-        let b = compress(&data, order, &spec).unwrap().bytes;
+        let r = reducer(&spec);
+        let sp = data.len() / 2;
+        let a = compress(&data, order, sp, &r).unwrap().bytes;
+        let b = compress(&data, order, sp, &r).unwrap().bytes;
         assert_eq!(a, b);
-        let e1 = evaluate(&data, order, data.len() / 2, &spec).unwrap();
-        let e2 = evaluate(&data, order, data.len() / 2, &spec).unwrap();
+        let e1 = evaluate(&data, order, sp, &r).unwrap();
+        let e2 = evaluate(&data, order, sp, &r).unwrap();
         assert_eq!(e1.suffix_bits.to_bits(), e2.suffix_bits.to_bits());
     }
 }
@@ -104,9 +106,10 @@ fn no_leakage_from_suffix() {
         *b = b.wrapping_add(1);
     }
     for (order, spec) in specs() {
-        let full = evaluate(&data, order, sp, &spec).unwrap();
-        let cut = evaluate(&data[..sp], order, sp, &spec).unwrap();
-        let alt = evaluate(&other, order, sp, &spec).unwrap();
+        let r = reducer(&spec);
+        let full = evaluate(&data, order, sp, &r).unwrap();
+        let cut = evaluate(&data[..sp], order, sp, &r).unwrap();
+        let alt = evaluate(&other, order, sp, &r).unwrap();
         assert_eq!(full.prefix_bits.to_bits(), cut.total_bits().to_bits());
         assert_eq!(full.prefix_bits.to_bits(), alt.prefix_bits.to_bits());
         assert_eq!(full.n_ctx, cut.n_ctx);
@@ -121,8 +124,8 @@ fn no_leakage_from_suffix() {
 fn depth_equals_lower_order() {
     let data = TEXT.repeat(30);
     for d in 0..=5 {
-        let a = evaluate(&data, 5, data.len() / 2, &ReduceSpec::Depth(d)).unwrap();
-        let b = evaluate(&data, d, data.len() / 2, &ReduceSpec::None).unwrap();
+        let a = evaluate(&data, 5, data.len() / 2, &reducer(&ReduceSpec::Depth(d))).unwrap();
+        let b = evaluate(&data, d, data.len() / 2, &reducer(&ReduceSpec::None)).unwrap();
         assert_eq!(a.suffix_bits.to_bits(), b.suffix_bits.to_bits());
         assert_eq!(a.prefix_bits.to_bits(), b.prefix_bits.to_bits());
     }
@@ -131,9 +134,10 @@ fn depth_equals_lower_order() {
 #[test]
 fn split_extremes() {
     let data = TEXT.repeat(5);
-    let e = evaluate(&data, 3, 0, &ReduceSpec::None).unwrap();
+    let none = reducer(&ReduceSpec::None);
+    let e = evaluate(&data, 3, 0, &none).unwrap();
     assert_eq!((e.prefix_bits, e.n_ctx), (0.0, 0));
-    let e = evaluate(&data, 3, data.len(), &ReduceSpec::None).unwrap();
+    let e = evaluate(&data, 3, data.len(), &none).unwrap();
     assert_eq!(e.suffix_bits, 0.0);
     assert!(e.heldout_bpb().is_none());
     assert_eq!(split_pos(101, 0.5), 50);
@@ -142,11 +146,8 @@ fn split_extremes() {
 }
 
 #[test]
-fn unsupported_specs_are_refused() {
-    for s in ["none-frozen", "hash:16", "random:4", "prune-count:2"] {
-        let spec: ReduceSpec = s.parse().unwrap();
-        assert!(compress(b"abc", 5, &spec).is_err());
-        assert!(evaluate(b"abc", 5, 1, &spec).is_err());
-    }
-    assert!(evaluate(b"abc", 2, 1, &ReduceSpec::Depth(3)).is_err());
+fn depth_above_order_is_refused() {
+    let r = reducer(&ReduceSpec::Depth(3));
+    assert!(evaluate(b"abc", 2, 1, &r).is_err());
+    assert!(compress(b"abc", 2, 1, &r).is_err());
 }

@@ -5,6 +5,7 @@ pub mod codec;
 pub mod coder;
 pub mod counts;
 pub mod eval;
+pub mod memory;
 pub mod model;
 pub mod reduce;
 

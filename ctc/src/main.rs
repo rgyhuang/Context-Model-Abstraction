@@ -2,8 +2,9 @@
 
 use ctc::codec::{coder_ok, compress, decompress, size_ok};
 use ctc::counts::{prefix_snapshot, to_tsv};
-use ctc::eval::{evaluate, split_pos};
-use ctc::reduce::ReduceSpec;
+use ctc::eval::{evaluate, evaluate_with, split_pos, EvalOptions};
+use ctc::memory::MemoryModel;
+use ctc::reduce::{ReduceSpec, Reducer};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -12,12 +13,14 @@ const USAGE: &str = "\
 usage:
   ctc counts FILE [--order D] [--split S] -o OUT.tsv
   ctc eval FILE [--order D] [--split S] [--reduce SPEC] [--seed N] [--json]
-  ctc compress IN OUT [--order D] [--reduce SPEC] [--no-verify] [--json]
+           [--mem-ctx-bytes N] [--mem-map-factor F] [--apply-at-start]
+  ctc compress IN OUT [--order D] [--split S] [--reduce SPEC] [--seed N]
+           [--no-verify] [--json]
   ctc decompress IN OUT [--order D] [--reduce SPEC]
-  ctc check FILE [--order D] [--reduce SPEC] [--json]
+  ctc check FILE [--order D] [--split S] [--reduce SPEC] [--seed N] [--json]
 defaults: --order 5 --split 0.5 --reduce none --seed 0
-SPEC: none | depth:d   (planned for M2: none-frozen, prune-count:m,
-      prune-greedy:n, hash:K, random:k, group:FILE.tsv)";
+SPEC: none | none-frozen | depth:d | prune-count:m | prune-greedy:n | hash:K
+      | random:k[+grow] | group:FILE.tsv[+grow]";
 
 struct Args {
     pos: Vec<String>,
@@ -164,15 +167,38 @@ fn cmd_counts(raw: &[String]) -> Result<(), String> {
 fn cmd_eval(raw: &[String]) -> Result<(), String> {
     let a = Args::parse(
         raw,
-        &["--order", "--split", "--reduce", "--seed"],
-        &["--json"],
+        &[
+            "--order",
+            "--split",
+            "--reduce",
+            "--seed",
+            "--mem-ctx-bytes",
+            "--mem-map-factor",
+        ],
+        &["--json", "--apply-at-start"],
     )?;
     let file = &a.positional(1)?[0];
     let (order, split, spec) = (a.order()?, a.split()?, a.reduce()?);
     let seed = a.get("--seed", 0u64)?;
+    let memory = MemoryModel {
+        ctx_bytes: a.get("--mem-ctx-bytes", MemoryModel::default().ctx_bytes)?,
+        map_factor: a.get("--mem-map-factor", MemoryModel::default().map_factor)?,
+        ..MemoryModel::default()
+    };
+    let options = EvalOptions {
+        memory,
+        apply_at_start: a.flag("--apply-at-start"),
+    };
+    let reducer = Reducer::new(spec.clone(), seed)?;
     let data = read(file)?;
     let start = Instant::now();
-    let r = evaluate(&data, order, split_pos(data.len(), split), &spec)?;
+    let r = evaluate_with(
+        &data,
+        order,
+        split_pos(data.len(), split),
+        &reducer,
+        &options,
+    )?;
     let mut j = Json::new();
     j.str("file", file)
         .int("order", order as u64)
@@ -188,7 +214,20 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
         .num("total_bits", Some(r.total_bits()))
         .num("heldout_bpb", r.heldout_bpb())
         .num("total_bpb", r.total_bpb())
+        .num("hindsight_loss_bits", Some(r.hindsight_loss_bits))
+        .int("memory_bytes", r.memory.total_bytes)
+        .int("memory_lower_bytes", r.memory.lower_bytes)
+        .int("memory_top_ctx_bytes", r.memory.top_ctx_bytes)
+        .int("memory_top_table_bytes", r.memory.top_table_bytes)
         .int("n_ctx", r.n_ctx)
+        .int("n_distinct", r.n_distinct)
+        .int("n_groups", r.n_groups)
+        .int("mem_ctx_bytes", memory.ctx_bytes)
+        .int("mem_table_base", memory.table_base)
+        .int("mem_table_per_sym", memory.table_per_sym)
+        .int("mem_group_bits", memory.group_check_bits)
+        .num("mem_map_factor", Some(memory.map_factor))
+        .bool("apply_at_start", options.apply_at_start)
         .int("effective_order", r.effective_order as u64)
         .str("git_rev", ctc::GIT_REV)
         .num("runtime_s", Some(start.elapsed().as_secs_f64()));
@@ -196,15 +235,28 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The group file named by a `group:` spec, which the decoder needs.
+fn group_path(spec: &ReduceSpec) -> Option<&std::path::Path> {
+    match spec {
+        ReduceSpec::Group { path, .. } => Some(path),
+        _ => None,
+    }
+}
+
 fn cmd_compress(raw: &[String]) -> Result<(), String> {
-    let a = Args::parse(raw, &["--order", "--reduce"], &["--no-verify", "--json"])?;
+    let a = Args::parse(
+        raw,
+        &["--order", "--split", "--reduce", "--seed"],
+        &["--no-verify", "--json"],
+    )?;
     let p = a.positional(2)?;
-    let (order, spec) = (a.order()?, a.reduce()?);
+    let (order, split, spec) = (a.order()?, a.split()?, a.reduce()?);
+    let reducer = Reducer::new(spec.clone(), a.get("--seed", 0u64)?)?;
     let data = read(&p[0])?;
     let start = Instant::now();
-    let c = compress(&data, order, &spec)?;
+    let c = compress(&data, order, split_pos(data.len(), split), &reducer)?;
     let verified = !a.flag("--no-verify");
-    if verified && decompress(&c.bytes)?.data != data {
+    if verified && decompress(&c.bytes, group_path(&spec))?.data != data {
         return Err("internal error: decompressed output differs from input".into());
     }
     write(&p[1], &c.bytes)?;
@@ -236,11 +288,12 @@ fn cmd_compress(raw: &[String]) -> Result<(), String> {
 fn cmd_decompress(raw: &[String]) -> Result<(), String> {
     let a = Args::parse(raw, &["--order", "--reduce"], &[])?;
     let p = a.positional(2)?;
-    let d = decompress(&read(&p[0])?)?;
+    let given = a.reduce()?;
+    let d = decompress(&read(&p[0])?, group_path(&given))?;
     if a.opts.contains_key("--order") && a.order()? != d.order {
         return Err(format!("file was compressed with --order {}", d.order));
     }
-    if a.opts.contains_key("--reduce") && a.reduce()? != d.spec {
+    if a.opts.contains_key("--reduce") && given != d.spec {
         return Err(format!("file was compressed with --reduce {}", d.spec));
     }
     write(&p[1], &d.data)
@@ -254,14 +307,20 @@ fn pct(real_bits: f64, reference_bits: f64) -> Option<f64> {
 /// length and vs the quantized length, both two-sided (`codec::size_ok`,
 /// `codec::coder_ok`).
 fn cmd_check(raw: &[String]) -> Result<(), String> {
-    let a = Args::parse(raw, &["--order", "--reduce"], &["--json"])?;
+    let a = Args::parse(
+        raw,
+        &["--order", "--split", "--reduce", "--seed"],
+        &["--json"],
+    )?;
     let file = &a.positional(1)?[0];
-    let (order, spec) = (a.order()?, a.reduce()?);
+    let (order, split, spec) = (a.order()?, a.split()?, a.reduce()?);
+    let reducer = Reducer::new(spec.clone(), a.get("--seed", 0u64)?)?;
     let data = read(file)?;
+    let sp = split_pos(data.len(), split);
     let start = Instant::now();
-    let ideal = evaluate(&data, order, data.len(), &spec)?.total_bits();
-    let c = compress(&data, order, &spec)?;
-    let roundtrip_ok = decompress(&c.bytes)?.data == data;
+    let ideal = evaluate(&data, order, sp, &reducer)?.total_bits();
+    let c = compress(&data, order, sp, &reducer)?;
+    let roundtrip_ok = decompress(&c.bytes, group_path(&spec))?.data == data;
     let size_ok = size_ok(c.bytes.len(), ideal);
     let coder_ok = coder_ok(c.bytes.len(), c.quant_bits);
     let n = data.len().max(1) as f64;

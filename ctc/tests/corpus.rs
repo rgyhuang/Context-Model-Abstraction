@@ -2,8 +2,12 @@
 //! Needs the corpora: run scripts/get_data.sh first.
 
 mod common;
-use common::roundtrip;
-use ctc::reduce::ReduceSpec;
+use common::{roundtrip, roundtrip_with};
+use ctc::counts::prefix_snapshot;
+use ctc::eval::split_pos;
+use ctc::model::key_bytes;
+use ctc::reduce::{ReduceSpec, Reducer};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 fn corpus_files() -> Vec<PathBuf> {
@@ -29,6 +33,48 @@ fn corpus_files() -> Vec<PathBuf> {
     files
 }
 
+/// Every memory-saving method on one corpus file, at both pre-registered
+/// orders' primary D = 5, with a grouping that pools contexts arbitrarily.
+fn roundtrip_reductions(name: &str, data: &[u8]) {
+    let split = split_pos(data.len(), 0.5);
+    let snap = prefix_snapshot(data, 5, split);
+    let n = snap.len() as u64;
+    let specs = [
+        ReduceSpec::NoneFrozen,
+        ReduceSpec::PruneCount(2),
+        ReduceSpec::PruneGreedy(n / 2),
+        ReduceSpec::Hash(1 << 12),
+        ReduceSpec::Random {
+            k: (n / 4).max(1),
+            grow: false,
+        },
+    ];
+    for spec in &specs {
+        let r = Reducer::new(spec.clone(), 1).unwrap();
+        roundtrip_with(name, data, 5, split, &r, true);
+    }
+    let mut groups = String::new();
+    for (i, (key, _)) in snap.iter().enumerate() {
+        for b in key_bytes(*key, 5) {
+            write!(groups, "{b:02x}").unwrap();
+        }
+        writeln!(groups, "\t{}", i % 16).unwrap();
+    }
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("groups_{name}.tsv"));
+    std::fs::write(&path, groups).unwrap();
+    for grow in [false, true] {
+        let r = Reducer::new(
+            ReduceSpec::Group {
+                path: path.clone(),
+                grow,
+            },
+            0,
+        )
+        .unwrap();
+        roundtrip_with(name, data, 5, split, &r, true);
+    }
+}
+
 #[test]
 fn corpus_roundtrip_and_size() {
     let files = corpus_files();
@@ -40,6 +86,7 @@ fn corpus_roundtrip_and_size() {
                 for spec in [ReduceSpec::None, ReduceSpec::Depth(2)] {
                     roundtrip(&name, &data, 5, &spec, true);
                 }
+                roundtrip_reductions(&name, &data);
             });
         }
     });

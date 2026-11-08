@@ -5,13 +5,23 @@
 //! This is the offline protocol: the reduced structure (M2) is built at the
 //! split from prefix counts only, and `heldout_bpb` is measured on the suffix.
 
-use crate::model::{floored, Model};
-use crate::reduce::ReduceSpec;
+use crate::memory::{MemoryModel, MemoryReport};
+use crate::model::{floored, order_mask, Model};
+use crate::reduce::{count_distinct, Built, ReduceSpec, Reducer};
 
 /// floor(split * n), clamped to [0, n].
 pub fn split_pos(n: usize, split: f64) -> usize {
     assert!((0.0..=1.0).contains(&split), "split must be in [0, 1]");
     ((split * n as f64).floor() as usize).min(n)
+}
+
+/// Options that change what `evaluate` builds or charges.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EvalOptions {
+    pub memory: MemoryModel,
+    /// Apply a `group:` file from the first byte, not at the split. Used only
+    /// by the adaptive-merge-cost calibration (CLAUDE.md, Evaluation protocol).
+    pub apply_at_start: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -23,6 +33,15 @@ pub struct EvalResult {
     /// Distinct order-D contexts (D = the requested order) followed by at
     /// least one byte inside the prefix.
     pub n_ctx: u64,
+    /// Distinct next-byte distributions among those contexts.
+    pub n_distinct: u64,
+    /// Order-D count tables after the build (see `reduce::Built`); 0 for
+    /// `depth:d` with d < D, which has no order-D level.
+    pub n_groups: u64,
+    /// Bits lost on the prefix counts under the best per-table predictor.
+    pub hindsight_loss_bits: f64,
+    /// Modeled memory after the last byte (its peak).
+    pub memory: MemoryReport,
     /// Highest order the model actually stores.
     pub effective_order: usize,
 }
@@ -44,39 +63,98 @@ impl EvalResult {
     }
 }
 
-/// Run the model over `data` and sum the ideal code length.
+/// `depth:d` keeps no order-D level, so its statistics come from a separate
+/// pass over the prefix at the requested order: the bits lost are
+/// Σ_s N_s KL(p_s || p_a), with a the order-d suffix of s.
+fn depth_statistics(data: &[u8], order: usize, d: usize, split_pos: usize) -> Built {
+    let mut full = Model::new(order);
+    for &x in &data[..split_pos] {
+        full.prepare();
+        full.update(x);
+    }
+    let snap = full.snapshot(order);
+    let mut loss = 0.0;
+    if d < order {
+        for (key, syms) in &snap {
+            let a = full.find(d, key & order_mask(d)).expect("ancestor exists");
+            let total: f64 = syms.iter().map(|&(_, c)| c as f64).sum();
+            for &(x, c) in syms {
+                let c = c as f64;
+                loss += c * ((c / total).log2() - (a.count(x) as f64 / a.total as f64).log2());
+            }
+        }
+    }
+    Built {
+        n_ctx: snap.len() as u64,
+        n_distinct: count_distinct(&snap),
+        n_groups: if d < order { 0 } else { snap.len() as u64 },
+        hindsight_loss_bits: loss,
+    }
+}
+
+/// Run the model over `data` and sum the ideal code length, with the default
+/// options.
 pub fn evaluate(
     data: &[u8],
     order: usize,
     split_pos: usize,
-    spec: &ReduceSpec,
+    reducer: &Reducer,
 ) -> Result<EvalResult, String> {
-    spec.check_supported(order)?;
+    evaluate_with(data, order, split_pos, reducer, &EvalOptions::default())
+}
+
+/// Run the model over `data`, build the reduced structure at the split from
+/// the prefix only, and sum the ideal code length of the prefix and suffix.
+pub fn evaluate_with(
+    data: &[u8],
+    order: usize,
+    split_pos: usize,
+    reducer: &Reducer,
+    options: &EvalOptions,
+) -> Result<EvalResult, String> {
+    reducer.validate(order)?;
     assert!(split_pos <= data.len());
-    let eff = spec.effective_order(order);
+    let eff = reducer.effective_order(order);
     let mut model = Model::new(eff);
+    if options.apply_at_start {
+        reducer.apply_at_start(&mut model)?;
+    }
+    let build = |model: &mut Model| -> Result<Built, String> {
+        if options.apply_at_start {
+            // Nothing is built at the split. The statistics describe the
+            // prefix of an ordinary run, not this calibration run.
+            return Ok(Built::default());
+        }
+        match reducer.spec {
+            ReduceSpec::Depth(d) => Ok(depth_statistics(data, order, d, split_pos)),
+            _ => reducer.apply(model, true),
+        }
+    };
     let mut bits = [0.0f64; 2];
-    let mut n_ctx = None;
+    let mut built = None;
     for (t, &x) in data.iter().enumerate() {
-        if t == split_pos && eff == order {
-            n_ctx = Some(model.n_contexts(order) as u64);
+        if t == split_pos {
+            built = Some(build(&mut model)?);
         }
         model.prepare();
         let p = floored(model.prob(x));
         bits[(t >= split_pos) as usize] -= p.log2();
         model.update(x);
     }
-    let n_ctx = match n_ctx {
-        Some(n) => n,
-        None if eff == order => model.n_contexts(order) as u64,
-        None => crate::counts::count_prefix_contexts(data, order, split_pos) as u64,
+    let built = match built {
+        Some(b) => b,
+        None => build(&mut model)?,
     };
     Ok(EvalResult {
         n_bytes: data.len() as u64,
         split_pos: split_pos as u64,
         prefix_bits: bits[0],
         suffix_bits: bits[1],
-        n_ctx,
+        n_ctx: built.n_ctx,
+        n_distinct: built.n_distinct,
+        n_groups: built.n_groups,
+        hindsight_loss_bits: built.hindsight_loss_bits,
+        memory: options.memory.report(&model, order),
         effective_order: eff,
     })
 }

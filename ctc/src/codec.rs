@@ -1,17 +1,19 @@
 //! Compressed-file format and the compress/decompress loops.
 //!
-//! Layout: magic "CTC", format version, order D, reduce spec (1-2 bytes),
-//! original length (LEB128), then the range-coder bytes. The coder input is
+//! Layout: magic "CTC", format version, order D, reduce spec, the split
+//! position (LEB128, only for specs built at the split), the original length
+//! (LEB128), then the range-coder bytes. The coder input is
 //! the model's full 256-way distribution quantized by `CumFreq::from_probs`;
 //! the encoder and decoder run the identical model code, so they see
 //! bit-identical floats.
 
 use crate::coder::{CumFreq, Decoder, Encoder, TOTAL};
 use crate::model::{floored, Model, FLOOR, MAX_ORDER};
-use crate::reduce::ReduceSpec;
+use crate::reduce::{ReduceSpec, Reducer};
+use std::path::Path;
 
 const MAGIC: &[u8; 3] = b"CTC";
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 
 /// Slack allowed between the real size and a code length: 1% + 16 bytes.
 pub const SIZE_TOL_REL: f64 = 0.01;
@@ -46,7 +48,7 @@ pub struct Compressed {
     pub n_below_floor: u64,
 }
 
-fn put_varint(out: &mut Vec<u8>, mut v: u64) {
+pub(crate) fn put_varint(out: &mut Vec<u8>, mut v: u64) {
     while v >= 0x80 {
         out.push((v as u8) | 0x80);
         v >>= 7;
@@ -54,7 +56,7 @@ fn put_varint(out: &mut Vec<u8>, mut v: u64) {
     out.push(v as u8);
 }
 
-fn get_varint(b: &[u8], pos: &mut usize) -> Result<u64, String> {
+pub(crate) fn get_varint(b: &[u8], pos: &mut usize) -> Result<u64, String> {
     let mut v = 0u64;
     for shift in (0..64).step_by(7) {
         let byte = *b.get(*pos).ok_or("truncated header")?;
@@ -67,13 +69,24 @@ fn get_varint(b: &[u8], pos: &mut usize) -> Result<u64, String> {
     Err("bad length in header".into())
 }
 
-pub fn compress(data: &[u8], order: usize, spec: &ReduceSpec) -> Result<Compressed, String> {
-    spec.check_supported(order)?;
-    let mut out = Vec::with_capacity(data.len() / 3 + 16);
+pub fn compress(
+    data: &[u8],
+    order: usize,
+    split_pos: usize,
+    reducer: &Reducer,
+) -> Result<Compressed, String> {
+    reducer.validate(order)?;
+    if split_pos > data.len() {
+        return Err("split position beyond the end of the input".into());
+    }
+    let mut out = Vec::with_capacity(data.len() / 3 + 32);
     out.extend_from_slice(MAGIC);
     out.push(VERSION);
     out.push(order as u8);
-    out.extend_from_slice(&spec.header_bytes()?);
+    out.extend_from_slice(&reducer.header_bytes());
+    if reducer.spec.uses_split() {
+        put_varint(&mut out, split_pos as u64);
+    }
     put_varint(&mut out, data.len() as u64);
     if data.is_empty() {
         return Ok(Compressed {
@@ -83,16 +96,21 @@ pub fn compress(data: &[u8], order: usize, spec: &ReduceSpec) -> Result<Compress
             n_below_floor: 0,
         });
     }
-    let mut model = Model::new(spec.effective_order(order));
+    let mut model = Model::new(reducer.effective_order(order));
     let mut enc = Encoder::new(out);
     let mut dist = [0.0f64; 256];
-    let (mut ideal_bits, mut quant_bits, mut n_below_floor) = (0.0f64, 0.0f64, 0u64);
+    // Split into prefix and suffix like `eval`, so the totals match exactly.
+    let mut ideal = [0.0f64; 2];
+    let (mut quant_bits, mut n_below_floor) = (0.0f64, 0u64);
     let unit = 1.0 / TOTAL as f64;
-    for &x in data {
+    for (t, &x) in data.iter().enumerate() {
+        if t == split_pos {
+            reducer.apply(&mut model, false)?;
+        }
         model.prepare();
         model.distribution(&mut dist);
         let p = dist[x as usize];
-        ideal_bits -= floored(p).log2();
+        ideal[(t >= split_pos) as usize] -= floored(p).log2();
         n_below_floor += (p < FLOOR) as u64;
         let cf = CumFreq::from_probs(&dist);
         let (c, f) = cf.interval(x);
@@ -102,7 +120,7 @@ pub fn compress(data: &[u8], order: usize, spec: &ReduceSpec) -> Result<Compress
     }
     Ok(Compressed {
         bytes: enc.finish(),
-        ideal_bits,
+        ideal_bits: ideal[0] + ideal[1],
         quant_bits,
         n_below_floor,
     })
@@ -114,7 +132,8 @@ pub struct Decompressed {
     pub spec: ReduceSpec,
 }
 
-pub fn decompress(bytes: &[u8]) -> Result<Decompressed, String> {
+/// Decode `bytes`. A file compressed with `group:` needs the same group file.
+pub fn decompress(bytes: &[u8], group_file: Option<&Path>) -> Result<Decompressed, String> {
     if bytes.len() < 4 || &bytes[..3] != MAGIC {
         return Err("not a ctc file".into());
     }
@@ -125,16 +144,24 @@ pub fn decompress(bytes: &[u8]) -> Result<Decompressed, String> {
     if order > MAX_ORDER {
         return Err(format!("bad order {order} in header"));
     }
-    let (spec, used) = ReduceSpec::from_header(&bytes[5..])?;
-    spec.check_supported(order)?;
+    let (reducer, used) = Reducer::from_header(bytes.get(5..).unwrap_or(&[]), group_file)?;
+    reducer.validate(order)?;
     let mut pos = 5 + used;
+    let split_pos = if reducer.spec.uses_split() {
+        get_varint(bytes, &mut pos)? as usize
+    } else {
+        usize::MAX
+    };
     let n = get_varint(bytes, &mut pos)? as usize;
-    let mut data = Vec::with_capacity(n);
+    let mut data = Vec::with_capacity(n.min(1 << 32));
     if n > 0 {
-        let mut model = Model::new(spec.effective_order(order));
+        let mut model = Model::new(reducer.effective_order(order));
         let mut dec = Decoder::new(&bytes[pos..]);
         let mut dist = [0.0f64; 256];
-        for _ in 0..n {
+        for t in 0..n {
+            if t == split_pos {
+                reducer.apply(&mut model, false)?;
+            }
             model.prepare();
             model.distribution(&mut dist);
             let cf = CumFreq::from_probs(&dist);
@@ -145,7 +172,11 @@ pub fn decompress(bytes: &[u8]) -> Result<Decompressed, String> {
             model.update(x);
         }
     }
-    Ok(Decompressed { data, order, spec })
+    Ok(Decompressed {
+        data,
+        order,
+        spec: reducer.spec,
+    })
 }
 
 #[cfg(test)]
@@ -165,9 +196,11 @@ mod tests {
 
     #[test]
     fn rejects_garbage() {
-        assert!(decompress(b"").is_err());
-        assert!(decompress(b"XYZ\x01\x05\x00\x00").is_err());
-        assert!(decompress(b"CTC\x09\x05\x00\x00").is_err());
-        assert!(decompress(b"CTC\x01\x05\x07\x00").is_err());
+        assert!(decompress(b"", None).is_err());
+        assert!(decompress(b"XYZ\x02\x05\x00\x00", None).is_err());
+        assert!(decompress(b"CTC\x09\x05\x00\x00", None).is_err());
+        assert!(decompress(b"CTC\x02\x05\x40\x00", None).is_err());
+        // A group file is side information the decoder must be given.
+        assert!(decompress(b"CTC\x02\x05\x07\x00\x00\x00\x00\x00\x00", None).is_err());
     }
 }
