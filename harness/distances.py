@@ -132,7 +132,14 @@ def entropy_bits(n: np.ndarray) -> np.ndarray:
     return (xlogy(total, total) - xlogy(n, n).sum(axis=-1)) / LN2
 
 
-def dirichlet_code_length(n: np.ndarray, alpha: float = 0.5) -> float:
+# The adaptive merge cost's default alpha (Roy, 2026-11-09). At alpha = 1/2 (KT)
+# the cost overstates what merging rare contexts saves: it ranks real merges in
+# the wrong direction in the M2 calibration, and is worse at every k in the
+# M3 grid. alpha = 1/2 stays in the configs as the KT reference.
+DEFAULT_ALPHA = 1.0 / 256
+
+
+def dirichlet_code_length(n: np.ndarray, alpha: float = DEFAULT_ALPHA) -> float:
     """The Dirichlet-multinomial code length of count vector n, in bits.
 
     The cost of coding the counts' sequence adaptively with estimator
@@ -153,7 +160,7 @@ class MergeCost:
     ``adaptive`` uses the Dirichlet-multinomial code length, and can be negative.
     """
 
-    def __init__(self, kind: str, alpha: float = 0.5):
+    def __init__(self, kind: str, alpha: float = DEFAULT_ALPHA):
         if kind not in ("hindsight", "adaptive"):
             raise ValueError(f"unknown merge cost {kind!r}")
         if kind == "adaptive" and alpha <= 0:

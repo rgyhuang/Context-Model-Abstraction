@@ -15,6 +15,8 @@ every one weights a context by its count N_s, so the objective is bits:
   costs without centroids.
 - Bucketing L: their hierarchical abstraction, a recall knob: only contexts
   sharing their last L bytes may share a group.
+- ``min_count``: prune the rarely reached information sets, abstract the rest
+  (the control of CLAUDE.md's ``group:FILE+partial``); thin tables never pool.
 
 Deterministic given a seed: every RNG is seeded, ties go to the lowest index,
 and nothing depends on set iteration order.
@@ -24,12 +26,12 @@ from __future__ import annotations
 
 import heapq
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import scipy.sparse as sp
 
-from harness.distances import FEATURE_DISTANCES, MergeCost
+from harness.distances import DEFAULT_ALPHA, FEATURE_DISTANCES, MergeCost
 
 _KL_NAMES = ("kl", "hindsight")
 
@@ -110,10 +112,50 @@ def _row_entropy_bits(m: sp.csr_matrix) -> np.ndarray:
     return tot - per_row
 
 
+def min_count_mask(counts: sp.csr_matrix, min_count: int) -> np.ndarray:
+    """Which contexts were seen at least ``min_count`` times."""
+    return np.asarray(counts.sum(axis=1), dtype=np.int64).ravel() >= min_count
+
+
+def pruning_loss(
+    contexts: Sequence[bytes],
+    counts: sp.csr_matrix,
+    parent_contexts: Sequence[bytes],
+    parent_counts: sp.csr_matrix,
+    dropped: np.ndarray,
+) -> float:
+    """Bits lost by dropping contexts: Σ_s N_s KL(p_s || p_parent).
+
+    The hindsight loss of pruning (Bartlett et al. 2010 delete the leaf whose
+    removal least lowers the likelihood): a removed information set falls back
+    on its ancestor. ``parent_*`` are the order D-1 counts of the same prefix.
+    """
+    idx = np.flatnonzero(dropped)
+    if idx.size == 0:
+        return 0.0
+    index = {c: i for i, c in enumerate(parent_contexts)}
+    rows = np.fromiter((index[contexts[i][1:]] for i in idx), dtype=np.int64, count=idx.size)
+    child = counts.tocsr()[idx].sorted_indices()
+    parent = parent_counts.tocsr()[rows]
+    on_support = sp.csr_matrix(child.astype(bool).astype(np.int64).multiply(parent)).sorted_indices()
+    if on_support.nnz != child.nnz:
+        raise ValueError("a context has a next byte its parent never saw")
+    n, q = np.asarray(child.data, float), np.asarray(on_support.data, float)
+    per_row = np.diff(child.indptr)
+    n_s = np.repeat(np.asarray(child.sum(axis=1), float).ravel(), per_row)
+    n_p = np.repeat(np.asarray(parent.sum(axis=1), float).ravel(), per_row)
+    return float(np.sum(n * (np.log2(n / n_s) - np.log2(q / n_p))))
+
+
 def hindsight_loss(counts: sp.csr_matrix, labels: np.ndarray) -> float:
-    """Bits a grouping loses on these counts: Σ_g N_g H(p_g) - Σ_s N_s H(p_s)."""
+    """Bits a grouping loses on these counts: Σ_g N_g H(p_g) - Σ_s N_s H(p_s).
+
+    Contexts labelled -1 (left out by ``min_count``) are not in the grouping.
+    """
     m = counts.tocsr()
     labels = np.asarray(labels, dtype=np.int64)
+    if (labels < 0).any():
+        m, labels = m[labels >= 0], labels[labels >= 0]
     k = int(labels.max()) + 1 if labels.size else 0
     rows = labels[np.repeat(np.arange(m.shape[0]), np.diff(m.indptr))]
     pooled = sp.coo_matrix((m.data, (rows, m.indices)), shape=(k, m.shape[1])).tocsr()
@@ -477,7 +519,7 @@ def _merge_sequences(
 def agglomerate(
     points: Points,
     distance: str = "hindsight",
-    alpha: float = 0.5,
+    alpha: float = DEFAULT_ALPHA,
     seed: int = 0,
     max_cell: int = 2000,
 ) -> Agglomeration:
@@ -655,19 +697,33 @@ class GroupingConfig:
     distance: str = ""
     k: int = 0  # 0 for "lossless", or the no-gain stopping rule
     bucket_L: int = 0
-    alpha: float = 0.5
+    alpha: float = DEFAULT_ALPHA
     seed: int = 0
     restarts: int = 3
     max_iter: int = 50
     top_m: int = 2000
+    min_count: int = 1  # contexts seen fewer times are left out (needs +partial)
 
 
 def group_contexts(
     contexts: Sequence[bytes], counts: sp.csr_matrix, cfg: GroupingConfig
 ) -> np.ndarray:
-    """Group ids, one per context, for this recipe. See the module docstring."""
+    """Group ids, one per context, for this recipe. See the module docstring.
+
+    With ``cfg.min_count`` > 1, contexts seen fewer times get id -1: they are
+    removed before bucketing and the pre-pass, and ctc's ``+partial`` drops
+    them. The file written from these labels lists only the others.
+    """
     if cfg.clustering not in CLUSTERINGS:
         raise ValueError(f"unknown clustering {cfg.clustering!r}")
+    if cfg.min_count > 1:
+        kept = np.flatnonzero(min_count_mask(counts, cfg.min_count))
+        labels = np.full(len(contexts), -1, dtype=np.int64)
+        if kept.size:
+            labels[kept] = group_contexts(
+                [contexts[i] for i in kept], counts[kept], replace(cfg, min_count=1)
+            )
+        return labels
     buckets = bucket_ids(contexts, cfg.bucket_L)
     points = lossless_prepass(counts, buckets)
     if cfg.clustering == "lossless":

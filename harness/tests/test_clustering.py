@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,7 @@ import scipy.sparse as sp
 
 from harness import clustering as c
 from harness.clustering import GroupingConfig, group_contexts, hindsight_loss
-from harness.counts import load_counts, write_counts, write_groups
+from harness.counts import load_counts, load_groups, write_counts, write_groups
 from harness.distances import FEATURE_DISTANCES, MergeCost
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -325,6 +326,57 @@ def test_group_files_identical_across_processes(tmp_path, recipe):
     assert outs[0].count(b"\n") == 150
 
 
+def test_adaptive_cost_defaults_to_alpha_1_over_256():
+    assert GroupingConfig("agglomerative", "adaptive").alpha == 1 / 256
+    assert MergeCost("adaptive").alpha == 1 / 256
+
+
+MIN_COUNT_RECIPES = [
+    GroupingConfig("lossless"),
+    GroupingConfig("kmeans", "kl", k=8, bucket_L=1, seed=1),
+    GroupingConfig("kmeans", "emd_tree", k=8, seed=1),
+    GroupingConfig("agglomerative", "hindsight", k=8, bucket_L=1),
+    GroupingConfig("pairwise", "adaptive", k=8, seed=1),
+]
+
+
+@pytest.mark.parametrize("cfg", MIN_COUNT_RECIPES, ids=lambda r: f"{r.clustering}-{r.distance}")
+def test_min_count_leaves_the_rare_contexts_out(cfg):
+    m = random_matrix(14, n=150, support=3, high=3, alphabet=30)
+    contexts = contexts_of(150)
+    totals = np.asarray(m.sum(axis=1)).ravel()
+    assert (totals < 4).any() and (totals >= 4).any()
+    labels = group_contexts(contexts, m, replace(cfg, min_count=4))
+    assert np.array_equal(labels >= 0, totals >= 4)
+    # The survivors are clustered exactly as if the others had never existed.
+    kept = np.flatnonzero(totals >= 4)
+    alone = group_contexts([contexts[i] for i in kept], m[kept], cfg)
+    assert np.array_equal(labels[kept], alone)
+
+
+def test_min_count_above_every_count_leaves_nothing():
+    m = random_matrix(15, n=20)
+    labels = group_contexts(contexts_of(20), m, GroupingConfig("lossless", min_count=10**6))
+    assert (labels == -1).all()
+    assert hindsight_loss(m, labels) == 0.0
+
+
+def test_make_groups_min_count_writes_exactly_the_survivors(tmp_path):
+    m = random_matrix(16, n=150, support=3, high=3, alphabet=30)
+    contexts = contexts_of(150)
+    counts_tsv = tmp_path / "counts.tsv"
+    write_counts(counts_tsv, contexts, m)
+    out = tmp_path / "groups.tsv"
+    subprocess.run(
+        [sys.executable, "-m", "harness.make_groups", str(counts_tsv), str(out),
+         "--clustering", "kmeans", "--distance", "kl", "--k", "8", "--seed", "0", "--min-count", "4"],
+        cwd=ROOT, check=True, capture_output=True, timeout=300,
+    )
+    listed, _ = load_groups(out)
+    totals = np.asarray(m.sum(axis=1)).ravel()
+    assert listed == sorted(c for c, n in zip(contexts, totals) if n >= 4)
+
+
 def test_unknown_or_invalid_recipes_are_refused():
     m = random_matrix(12, n=20)
     ctx = contexts_of(20)
@@ -396,6 +448,31 @@ def test_python_hindsight_loss_equals_ctc(ctc_binary, tmp_path, cfg):
     out = ctc_eval(ctc_binary, f, 3, f"group:{groups}")
     assert out["hindsight_loss_bits"] == pytest.approx(hindsight_loss(cnt.counts, labels), abs=1e-6)
     assert out["n_groups"] == len(np.unique(labels))
+    assert out["n_ctx"] == cnt.n_ctx
+
+
+@pytest.mark.parametrize("cfg", MIN_COUNT_RECIPES, ids=lambda r: f"{r.clustering}-{r.distance}")
+def test_python_partial_hindsight_equals_ctc(ctc_binary, tmp_path, cfg):
+    """Pruning part (Python, from the order D-1 counts) + grouping part = ctc's."""
+    noise = np.random.default_rng(1).integers(97, 112, 1500).astype(np.uint8).tobytes()
+    data = noise + TEXT
+    f, cnt = counts_and_eval(ctc_binary, tmp_path, 3, "none", data=data)
+    parent_tsv = tmp_path / "parent.tsv"
+    subprocess.run(
+        [str(ctc_binary), "counts", str(f), "--order", "2", "--split", "0.5", "-o", str(parent_tsv)],
+        check=True, capture_output=True,
+    )
+    parent = load_counts(parent_tsv)
+    labels = group_contexts(cnt.contexts, cnt.counts, replace(cfg, min_count=3))
+    assert (labels < 0).any() and (labels >= 0).any()
+    kept = np.flatnonzero(labels >= 0)
+    groups = tmp_path / "groups.tsv"
+    write_groups(groups, [cnt.contexts[i] for i in kept], labels[kept])
+    out = ctc_eval(ctc_binary, f, 3, f"group:{groups}+partial")
+    pruning = c.pruning_loss(cnt.contexts, cnt.counts, parent.contexts, parent.counts, labels < 0)
+    assert pruning > 0
+    assert out["hindsight_loss_bits"] == pytest.approx(pruning + hindsight_loss(cnt.counts, labels), abs=1e-6)
+    assert out["n_groups"] == len(np.unique(labels[kept]))
     assert out["n_ctx"] == cnt.n_ctx
 
 

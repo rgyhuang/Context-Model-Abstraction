@@ -14,6 +14,10 @@ Writes, for NAME:
 and prints the hindsight-vs-heldout rank correlations and a table of each
 method's best point.
 
+Series named with a trailing "m≥N" are the `+partial` control: contexts seen
+fewer than N times are dropped and the rest grouped. Each keeps its parent
+method's color and has its own marker, so the other series match older plots.
+
 A "point" is a method at one size setting (k, k_frac, d, m, ...). Memory and
 bits are summed over files so that a point means "this setting applied to the
 whole set"; heldout_bpb is then total suffix bits / total suffix bytes. Seeded
@@ -47,6 +51,7 @@ BASELINE_STYLE = {
     "random": dict(color="tab:pink", marker="d"),
     "lossless": dict(color="tab:cyan", marker="o", ms=9),
     "lossless+grow": dict(color="tab:cyan", marker="o", ms=9, mfc="none"),
+    "lossless+partial": dict(color="tab:cyan", marker="X", ms=9),
 }
 GROUP_COLORS = ["tab:blue", "tab:orange", "tab:green", "tab:purple", "navy", "darkorange",
                 "seagreen", "indigo", "teal", "goldenrod", "crimson", "slateblue"]
@@ -54,15 +59,16 @@ GROUP_COLORS = ["tab:blue", "tab:orange", "tab:green", "tab:purple", "navy", "da
 
 def series_name(r: pd.Series) -> str:
     m = r["method"]
+    partial = f" m≥{int(r['min_count'])}" if m.endswith("+partial") else ""
     if not isinstance(r["clustering"], str) or not r["clustering"] or m.startswith("lossless"):
-        return m
+        return m + partial
     name = f"{r['clustering']}/{r['distance']}"
     if r["distance"] == "adaptive" and pd.notna(r["alpha"]):
         name += f" α={float(r['alpha']):g}"
     name += f" L={int(r['bucket_L'])}"
-    if m.endswith("+grow"):
+    if "+grow" in m:
         name += " +grow"
-    return name
+    return name + partial
 
 
 def load(path: Path) -> pd.DataFrame:
@@ -70,6 +76,8 @@ def load(path: Path) -> pd.DataFrame:
     df = df[~df["file"].isin(DUPLICATE_FILES)].copy()
     for c in ("distance", "clustering", "k_of"):
         df[c] = df[c].fillna("")
+    if "min_count" not in df:  # CSVs from before the +partial control
+        df["min_count"] = 1
     # The size setting that identifies a point across files.
     df["point"] = np.where(df["k_of"] == "", df["k"].astype(str), df["k_frac"].astype(str))
     df["series"] = df.apply(series_name, axis=1)
@@ -130,19 +138,26 @@ def _style(series: str, palette: dict[str, str]) -> dict:
     if base in BASELINE_STYLE:
         return dict(BASELINE_STYLE[base])
     st = dict(color=palette[series], marker="o", ms=5)
-    if series.endswith("+grow"):
+    if " +grow" in series:
         st["mfc"] = "none"
     if series.startswith("agglomerative"):
         st["marker"] = "D"
         st["ms"] = 4
     elif series.startswith("pairwise"):
         st["marker"] = "h"
+    if " m≥" in series:
+        st["marker"] = "X"
+        st["ms"] = 8
     return st
 
 
 def _palette(series: list[str]) -> dict[str, str]:
-    groups = sorted({s for s in series if s.split(" ")[0] not in BASELINE_STYLE})
-    return {s: GROUP_COLORS[i % len(GROUP_COLORS)] for i, s in enumerate(groups)}
+    def parent(s: str) -> str:
+        return s.split(" m≥")[0]
+
+    groups = sorted({parent(s) for s in series if s.split(" ")[0] not in BASELINE_STYLE})
+    color = {s: GROUP_COLORS[i % len(GROUP_COLORS)] for i, s in enumerate(groups)}
+    return {s: color[parent(s)] for s in series if s.split(" ")[0] not in BASELINE_STYLE}
 
 
 def _draw(ax, summ: pd.DataFrame, x_col: str, palette: dict[str, str], order: int, label=True):
@@ -242,7 +257,10 @@ def hindsight_report(summ: pd.DataFrame, out: Path, name: str, palette) -> pd.Da
         s = s[np.isfinite(s["hindsight_bpb"])]
         rho_all = stats.spearmanr(s["hindsight_bpb"], s["excess_bpb"]).statistic
         rows.append(dict(kind=kind, scope="all points", n=len(s), spearman=rho_all))
-        for fam, t in s.groupby(s["series"].str.split("/").str[0].str.split(" ").str[0]):
+        # The +partial series mix pruning into the loss, so they are their own family.
+        family = s["series"].str.split("/").str[0].str.split(" ").str[0]
+        family = family.where(~s["series"].str.contains(" m≥"), family + "+partial")
+        for fam, t in s.groupby(family):
             if len(t) >= 4 and t["hindsight_bpb"].nunique() > 1 and t["excess_bpb"].nunique() > 1:
                 rows.append(dict(kind=kind, scope=fam, n=len(t),
                                  spearman=stats.spearmanr(t["hindsight_bpb"], t["excess_bpb"]).statistic))

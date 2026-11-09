@@ -76,3 +76,18 @@ clustering = "pairwise"
 distance = "adaptive"
 alpha = 0.00390625
 bucket_L = 2
+
+# ---- control (b): prune the rare contexts, group the survivors (`+partial`) ----
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+min_count = 3
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_tree"
+bucket_L = 1
+min_count = 3
+[[grouping]]
+clustering = "lossless"
+min_count = 3

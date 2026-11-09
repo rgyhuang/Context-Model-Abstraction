@@ -15,7 +15,9 @@ Agglomerative clustering runs once per (file, order, distance, alpha, L) and
 yields every k, plus the no-gain stop (k = 0, the RQ3 setting).
 
 A grouping's hindsight loss is also computed in Python and must agree with
-`ctc eval`'s (column hindsight_py_bits); a mismatch aborts the run.
+`ctc eval`'s (column hindsight_py_bits); a mismatch aborts the run. For a
+min_count grouping that is the pruning part (from the order D-1 counts) plus
+the grouping part, as in ctc.
 
 The run resumes: rows already in the CSV (same key) are kept, not recomputed.
 Refuses to run on a dirty tree unless --allow-dirty.
@@ -29,9 +31,12 @@ Config keys (see configs/*.toml):
                 fractions = [...] (kept fraction for prune-greedy, K/n for hash,
                 k/n for random); seeds = [...] optional override
   [[grouping]]  clustering = lossless | kmeans | agglomerative | pairwise;
-                distance; bucket_L; alpha (number or list); fractions (list) or
-                k = 0 for the no-gain stop; grow = true for `+grow`;
-                seeds optional override (ignored for seed-free methods)
+                distance; bucket_L; alpha (number or list, default 1/256);
+                fractions (list) or k = 0 for the no-gain stop; grow = true for
+                `+grow`; seeds optional override (ignored for seed-free methods);
+                min_count = m > 1 clusters only contexts seen >= m times and
+                drops the rest (`+partial`), with fractions of the n_distinct
+                among those survivors
 """
 
 from __future__ import annotations
@@ -53,7 +58,8 @@ import numpy as np
 
 from harness import clustering as cl
 from harness.corpus import ENWIK_FILES, FILES, REPO_ROOT, CorpusFile
-from harness.counts import load_counts, load_groups, write_groups
+from harness.counts import Counts, load_counts, load_groups, write_groups
+from harness.distances import DEFAULT_ALPHA
 
 CTC = REPO_ROOT / "ctc" / "target" / "release" / "ctc"
 WORK = REPO_ROOT / "work" / "grid"
@@ -66,10 +72,14 @@ COLUMNS = [
     "runtime_s",
     # extras
     "kind", "k_frac", "n_bytes", "prefix_bits", "suffix_bits", "memory_lower_bytes",
-    "memory_top_ctx_bytes", "memory_top_table_bytes", "mem_map_factor", "hindsight_py_bits",
-    "cluster_s", "k_of", "spec",
+    "memory_top_ctx_bytes", "memory_top_table_bytes", "mem_map_factor", "mem_shared_extra",
+    "hindsight_py_bits", "cluster_s", "k_of", "spec", "min_count",
 ]
-KEY = ("file", "order", "split", "method", "distance", "clustering", "bucket_L", "k", "alpha", "seed")
+KEY = ("file", "order", "split", "method", "distance", "clustering", "bucket_L", "k", "alpha", "seed",
+       "min_count")
+
+# The alpha in the key of a row that has none (a blank in the CSV); not a default.
+NO_ALPHA = 0.5
 
 SEEDED_BASELINES = {"random"}
 SEEDED_CLUSTERINGS = {"kmeans", "pairwise"}
@@ -92,12 +102,13 @@ class Job:
     distance: str = ""
     clustering: str = ""
     bucket_L: int = 0
-    alpha: float = 0.5
+    alpha: float = NO_ALPHA
     grow: bool = False
+    min_count: int = 1  # > 1: cluster only contexts seen that often, drop the rest (+partial)
 
     def key(self) -> tuple:
         return (self.file, self.order, self.split, self.method, self.distance, self.clustering,
-                self.bucket_L, self.k, self.alpha, self.seed)
+                self.bucket_L, self.k, self.alpha, self.seed, self.min_count)
 
 
 @dataclass
@@ -158,14 +169,16 @@ def frac_to_k(n_ctx: int, frac: float) -> int:
     return max(1, int(round(n_ctx * frac)))
 
 
-def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: int) -> list[Job]:
+def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: int,
+                survivors: dict[int, int] | None = None) -> list[Job]:
     """Every row for one file and order.
 
     Baseline sizes are fractions of n_ctx (CLAUDE.md's sweep). Grouping sizes
     are fractions of n_distinct, the points left after the lossless pre-pass,
     because no clustering can have more groups than that: on kennedy.xls
     123,444 contexts collapse to 1,415 points, so fractions of n_ctx would all
-    land on the pre-pass.
+    land on the pre-pass. For a min_count grouping they are fractions of the
+    points left among the contexts it keeps: ``survivors[min_count]``.
     """
     jobs: list[Job] = []
     base = dict(file=f.name, kind=f.kind, relpath=f.relpath, order=order, split=plan.split)
@@ -196,25 +209,28 @@ def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: i
         distance = g.get("distance", "")
         L = int(g.get("bucket_L", 0))
         grow = bool(g.get("grow", False))
-        alphas = g.get("alpha", 0.5)
+        min_count = int(g.get("min_count", 1))
+        n_points = n_distinct if min_count <= 1 else (survivors or {})[min_count]
+        alphas = g.get("alpha", DEFAULT_ALPHA)
         alphas = [float(a) for a in (alphas if isinstance(alphas, list) else [alphas])]
         if distance != "adaptive":
-            alphas = [0.5]
+            alphas = [NO_ALPHA]
         seeds = g.get("seeds", plan.seeds) if clustering in SEEDED_CLUSTERINGS else [0]
-        method = "group+grow" if grow else "group"
+        suffix = ("+grow" if grow else "") + ("+partial" if min_count > 1 else "")
+        method = "group" + suffix
         if clustering == "lossless":
-            jobs.append(Job(**base, method="lossless" + ("+grow" if grow else ""), k=0, k_frac=None,
-                            seed=0, clustering="lossless", bucket_L=L, grow=grow))
+            jobs.append(Job(**base, method="lossless" + suffix, k=0, k_frac=None, seed=0,
+                            clustering="lossless", bucket_L=L, grow=grow, min_count=min_count))
             continue
         points: list[tuple[int, float | None]] = []
         if "fractions" in g:
-            points += [(frac_to_k(n_distinct, fr), fr) for fr in g["fractions"]]
+            points += [(frac_to_k(n_points, fr), fr) for fr in g["fractions"]]
         if int(g.get("k", -1)) == 0:
             points.append((0, None))  # the no-gain stop
         if not points and clustering != "agglomerative":
-            points = [(frac_to_k(n_distinct, fr), fr) for fr in plan.fractions]
+            points = [(frac_to_k(n_points, fr), fr) for fr in plan.fractions]
         if not points:
-            points = [(frac_to_k(n_distinct, fr), fr) for fr in plan.fractions]
+            points = [(frac_to_k(n_points, fr), fr) for fr in plan.fractions]
             if distance == "adaptive":  # the no-gain stop is only meaningful when costs can be < 0
                 points.append((0, None))
         for alpha in alphas:
@@ -224,7 +240,7 @@ def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: i
                 for s in seeds:
                     jobs.append(Job(**base, method=method, k=k, k_frac=frac, seed=s,
                                     distance=distance, clustering=clustering, bucket_L=L,
-                                    alpha=alpha, grow=grow, k_of="n_distinct"))
+                                    alpha=alpha, grow=grow, k_of="n_distinct", min_count=min_count))
     return jobs
 
 
@@ -232,10 +248,18 @@ def _counts_path(work: Path, f: CorpusFile, order: int, split: float) -> Path:
     return work / "counts" / f"{f.name}_D{order}_s{split}.tsv"
 
 
-def count_points(counts_tsv: Path) -> tuple[int, int]:
-    """(n_ctx, n_distinct): contexts in the prefix and points after the lossless pre-pass."""
+def count_points(counts_tsv: Path, min_count: int = 1) -> tuple[int, int]:
+    """(n_ctx, n_distinct): contexts in the prefix, and the pre-pass points among
+    those seen at least ``min_count`` times."""
     c = load_counts(counts_tsv)
-    return c.n_ctx, cl.lossless_prepass(c.counts).n
+    kept = c.counts[cl.min_count_mask(c.counts, min_count)]
+    return c.n_ctx, cl.lossless_prepass(kept).n if kept.shape[0] else 0
+
+
+def survivor_points(plan: Plan, counts_tsv: Path) -> dict[int, int]:
+    """n_distinct among the survivors, for every min_count > 1 the plan uses."""
+    wanted = sorted({int(g["min_count"]) for g in plan.groupings if int(g.get("min_count", 1)) > 1})
+    return {m: count_points(counts_tsv, m)[1] for m in wanted}
 
 
 def ensure_counts(work: Path, f: CorpusFile, order: int, split: float) -> Path:
@@ -251,6 +275,8 @@ def ensure_counts(work: Path, f: CorpusFile, order: int, split: float) -> Path:
 
 def _group_path(work: Path, job: Job) -> Path:
     tag = f"{job.file}_D{job.order}_s{job.split}_{job.clustering}_{job.distance or 'none'}_L{job.bucket_L}"
+    if job.min_count > 1:
+        tag += f"_m{job.min_count}"
     if job.distance == "adaptive":
         tag += f"_a{job.alpha:g}"
     tag += f"_k{job.k}_seed{job.seed}"
@@ -258,14 +284,28 @@ def _group_path(work: Path, job: Job) -> Path:
 
 
 def _agglo_family(job: Job) -> tuple:
-    return (job.file, job.order, job.split, job.distance, job.alpha, job.bucket_L)
+    return (job.file, job.order, job.split, job.distance, job.alpha, job.bucket_L, job.min_count)
 
 
-def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path) -> dict[tuple, tuple[float, float]]:
+def job_hindsight(c: Counts, parent: Counts | None, job: Job, labels: np.ndarray) -> float:
+    """A grouping's Python hindsight loss; ``labels`` is -1 on contexts it drops.
+
+    With min_count that is the pruning part, which needs the order D-1 counts,
+    plus the grouping part, as ctc computes it.
+    """
+    loss = cl.hindsight_loss(c.counts, labels)
+    if job.min_count > 1:
+        loss += cl.pruning_loss(c.contexts, c.counts, parent.contexts, parent.counts, labels < 0)
+    return loss
+
+
+def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path,
+                      parent: Counts | None = None) -> dict[tuple, tuple[float, float]]:
     """Write the group files these grouping jobs need.
 
     Returns (Python hindsight loss, clustering seconds) per job key. An
-    agglomerative run's time is shared equally by the rows it yields.
+    agglomerative run's time is shared equally by the rows it yields. ``parent``
+    holds the order D-1 counts, needed only for min_count jobs.
     """
     todo = [j for j in jobs if j.clustering and not _group_path(work, j).is_file()]
     out: dict[tuple, tuple[float, float]] = {}
@@ -277,9 +317,10 @@ def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path) -> dict[tup
     def emit(j: Job, labels: np.ndarray, seconds: float) -> None:
         p = _group_path(work, j)
         tmp = p.with_suffix(".tmp")
-        write_groups(tmp, c.contexts, labels)
+        listed = np.flatnonzero(labels >= 0)
+        write_groups(tmp, [c.contexts[i] for i in listed], labels[listed])
         tmp.replace(p)
-        out[j.key()] = (cl.hindsight_loss(c.counts, labels), seconds)
+        out[j.key()] = (job_hindsight(c, parent, j, labels), seconds)
 
     # Agglomerative: one run per family yields every k and the no-gain stop.
     families: dict[tuple, list[Job]] = {}
@@ -290,19 +331,27 @@ def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path) -> dict[tup
         members = families[fam]
         j0 = members[0]
         t0 = time.time()
-        buckets = cl.bucket_ids(c.contexts, j0.bucket_L)
-        points = cl.lossless_prepass(c.counts, buckets)
+        kept = np.flatnonzero(cl.min_count_mask(c.counts, j0.min_count))
+        full = np.full(c.n_ctx, -1, dtype=np.int64)
+        if not kept.size:  # nothing survives min_count: an empty file
+            for j in members:
+                emit(j, full, 0.0)
+            continue
+        buckets = cl.bucket_ids([c.contexts[i] for i in kept], j0.bucket_L)
+        points = cl.lossless_prepass(c.counts[kept], buckets)
         tree = cl.agglomerate(points, j0.distance, j0.alpha, seed=0)
         seconds = (time.time() - t0) / len(members)
         for j in members:
             labels = tree.labels_no_gain() if j.k == 0 else tree.labels(j.k)
-            emit(j, labels[points.members], seconds)
+            full[kept] = labels[points.members]
+            emit(j, full, seconds)
 
     for j in todo:
         if j.clustering == "agglomerative":
             continue
         cfg = cl.GroupingConfig(clustering=j.clustering, distance=j.distance, k=j.k,
-                                bucket_L=j.bucket_L, alpha=j.alpha, seed=j.seed)
+                                bucket_L=j.bucket_L, alpha=j.alpha, seed=j.seed,
+                                min_count=j.min_count)
         t0 = time.time()
         labels = cl.group_contexts(c.contexts, c.counts, cfg)
         emit(j, labels, time.time() - t0)
@@ -317,8 +366,9 @@ def spec_of(job: Job, work: Path) -> str:
         return f"{m}:{job.k}"
     if m == "random":
         return f"random:{job.k}"
-    # lossless / group, with or without +grow
-    return f"group:{_group_path(work, job)}" + ("+grow" if job.grow else "")
+    # lossless / group, with or without +grow and +partial
+    return (f"group:{_group_path(work, job)}" + ("+grow" if job.grow else "")
+            + ("+partial" if job.min_count > 1 else ""))
 
 
 def run_job(job: Job, work: Path, mem_args: list[str], py_hindsight: float | None,
@@ -335,6 +385,7 @@ def run_job(job: Job, work: Path, mem_args: list[str], py_hindsight: float | Non
         hindsight_py_bits=py_hindsight if py_hindsight is not None else "",
         cluster_s=round(cluster_s, 3) if cluster_s is not None else "",
         spec=spec.replace(str(work) + "/", ""), runtime_s=round(time.time() - t0, 3),
+        min_count=job.min_count,
     )
     if py_hindsight is not None:
         ctc_h = float(j["hindsight_loss_bits"])
@@ -351,11 +402,15 @@ def _file_order_worker(args: tuple) -> list[dict]:
     work = Path(work_s)
     counts_tsv = ensure_counts(work, f, order, plan.split)
     n_ctx, n_distinct = count_points(counts_tsv)
-    jobs = [j for j in expand_jobs(plan, f, order, n_ctx, n_distinct) if j.key() not in done_keys]
+    survivors = survivor_points(plan, counts_tsv)
+    jobs = [j for j in expand_jobs(plan, f, order, n_ctx, n_distinct, survivors) if j.key() not in done_keys]
     # Dedupe (e.g. two configs mapping to the same k).
     seen: set[tuple] = set()
     jobs = [j for j in jobs if not (j.key() in seen or seen.add(j.key()))]
-    built = build_group_files(work, jobs, counts_tsv)
+    parent = None
+    if any(j.min_count > 1 for j in jobs):
+        parent = load_counts(ensure_counts(work, f, order - 1, plan.split))
+    built = build_group_files(work, jobs, counts_tsv, parent)
     cached = None
     rows = []
     for j in jobs:
@@ -365,7 +420,11 @@ def _file_order_worker(args: tuple) -> list[dict]:
             if cached is None:
                 cached = load_counts(counts_tsv)
             _, ids = load_groups(_group_path(work, j))
-            h = cl.hindsight_loss(cached.counts, ids)
+            if j.min_count > 1:  # the file lists only the survivors
+                full = np.full(cached.n_ctx, -1, dtype=np.int64)
+                full[np.flatnonzero(cl.min_count_mask(cached.counts, j.min_count))] = ids
+                ids = full
+            h = job_hindsight(cached, parent, j, ids)
         rows.append(run_job(j, work, plan.mem_args, h, secs))
     return rows
 
@@ -385,7 +444,8 @@ def row_key(r: dict) -> tuple:
             return x
     return (r["file"], num(r["order"], int), num(r["split"], float), r["method"], r["distance"],
             r["clustering"], num(r["bucket_L"], int), num(r["k"], int),
-            num(r["alpha"], float) if r["alpha"] not in ("", None) else 0.5, num(r["seed"], int))
+            num(r["alpha"], float) if r["alpha"] not in ("", None) else NO_ALPHA, num(r["seed"], int),
+            num(r.get("min_count") or 1, int))
 
 
 def write_rows(path: Path, rows: list[dict]) -> None:
@@ -430,7 +490,9 @@ def main() -> int:
             for order in plan.orders:
                 counts_tsv = ensure_counts(work, f, order, plan.split)
                 n_ctx, n_distinct = count_points(counts_tsv)
-                jobs = [j for j in expand_jobs(plan, f, order, n_ctx, n_distinct) if j.key() not in done_keys]
+                survivors = survivor_points(plan, counts_tsv)
+                jobs = [j for j in expand_jobs(plan, f, order, n_ctx, n_distinct, survivors)
+                        if j.key() not in done_keys]
                 print(f"{f.name:14s} D={order} n_ctx={n_ctx:7d} n_distinct={n_distinct:6d} jobs={len(jobs)}")
                 total += len(jobs)
         print(f"total jobs to run: {total} ({len(existing)} rows already in {out_csv.name})")
