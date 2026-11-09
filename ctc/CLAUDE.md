@@ -6,7 +6,7 @@ The `ctc` binary and library: the context model, range coder, evaluation and com
 
 | File | Role |
 |---|---|
-| `src/model.rs` | Witten–Bell blend over orders 0..D (`Model`), the coder's floor (`floored`, `FLOOR`), context keys (`order_mask`, `key_bytes`, `bytes_key`), the deterministic hasher (`KeyHasher`, `KeyMap`) and sorted snapshots |
+| `src/model.rs` | Witten–Bell blend over orders 0..D (`Model`) with each table's escape count (`Table::escape`), the coder's floor (`floored`, `FLOOR`), context keys (`order_mask`, `key_bytes`, `bytes_key`), the deterministic hasher (`KeyHasher`, `KeyMap`) and sorted snapshots |
 | `src/coder.rs` | `Encoder` and `Decoder` (LZMA-style carry propagation, 32-bit range) and `CumFreq::from_probs`, the quantizer |
 | `src/codec.rs` | File header, the `compress` and `decompress` loops, and the size checks (`size_ok` against eval, `coder_ok` against the quantized length) |
 | `src/eval.rs` | `evaluate`: ideal code length split into prefix and suffix at `split_pos = floor(split·n)`; `n_ctx` |
@@ -17,8 +17,8 @@ The `ctc` binary and library: the context model, range coder, evaluation and com
 | `src/lib.rs` | Module list and `GIT_REV` |
 | `build.rs` | Sets `CTC_GIT_REV` from `git rev-parse`, adding `-dirty` if any file under `ctc/` is modified or untracked |
 | `tests/roundtrip.rs` | Edge inputs, low-entropy inputs, determinism, no leakage from the suffix, `depth:d` = order d, split extremes, unsupported specs refused |
-| `tests/corpus.rs` | All 25 corpus files at D = 5 with every method, in parallel threads, checking the round trip and both size checks (about 30 s). It fails, rather than skips, if `data/` is missing |
-| `tests/reduce.rs` | The identities the root CLAUDE.md requires (identity group and `random:k` at k = n_ctx reproduce `none-frozen`, a collision-free `hash:K` reproduces `none`), hindsight loss against brute force, memory, group-file validation, the calibration run |
+| `tests/corpus.rs` | All 25 corpus files at D = 5 with every method, in parallel threads, checking the round trip and both size checks (about 30 s), plus `heldout_bpb` of unshared specs pinned to `results/m1_check.csv`. It fails, rather than skips, if `data/` is missing |
+| `tests/reduce.rs` | The identities the root CLAUDE.md requires (identity group and `random:k` at k = n_ctx reproduce `none-frozen`, a collision-free `hash:K` reproduces `none`), hindsight loss against brute force, memory, group-file validation, the escape count by hand, `+partial`, the calibration run |
 | `tests/common/mod.rs` | The shared round-trip check used by both test files |
 
 
@@ -47,11 +47,11 @@ Encoder and decoder run this same sequence:
 
 - **Context keys.** The last d bytes are packed into a u64, most recent byte in the low 8 bits, with `MAX_ORDER` = 8. Numeric key order is lexicographic order of the bytes read oldest first, which is the sort order of every TSV.
 - **Counts TSV.** The context in lowercase hex, oldest byte first (empty for order 0), then tab-separated `SS:count` fields, symbols ascending, lines sorted, a newline after every line. Only (context, next byte) pairs with the next byte inside the prefix are counted. `harness/counts.py` parses this format strictly.
-- **Group files** (`group:FILE.tsv`): `<context hex>\t<group id>`, as written by `harness/counts.py:write_groups`. Applied at the split, the file must list exactly the prefix's order-D contexts, or `ctc` refuses it: a listed context the prefix never saw would mean the clustering read the suffix.
+- **Group files** (`group:FILE.tsv`): `<context hex>\t<group id>`, as written by `harness/counts.py:write_groups`. Applied at the split, the file must list exactly the prefix's order-D contexts, or `ctc` refuses it: a listed context the prefix never saw would mean the clustering read the suffix. With `+partial` the file may omit contexts, which are dropped as in `prune-count`, but a listed context must still be in the prefix.
 - **JSON keys.** The `eval` and `check` keys are read by `harness/m1_check.py` and `harness/tests/test_reference_model.py`. Add keys freely, but don't rename or remove one without updating those files. The key order is fixed.
 - **`n_ctx`.** The number of distinct order-D contexts (D = `--order`) followed by a byte inside the prefix, for every spec including `depth:d`.
 - **File header.**
-  - Layout: `CTC`, version byte `2`, the order D, the spec (`Reducer::header_bytes`: a kind byte, with the top bit set for `+grow`, then parameters; `group:` stores a 32-bit hash of the group file), the split position as a LEB128 varint for specs built at the split, the input length as a LEB128 varint, then the coder bytes.
+  - Layout: `CTC`, version byte `3`, the order D, the spec (`Reducer::header_bytes`: a kind byte in the low six bits, with `0x80` for `+grow` and `0x40` for `+partial`, then parameters; `group:` stores a 32-bit hash of the group file), the split position as a LEB128 varint for specs built at the split, the input length as a LEB128 varint, then the coder bytes.
   - An empty input is the header alone.
   - Bump `VERSION` in `codec.rs` on any incompatible change.
 - **CLI.** The CLI list in the root `CLAUDE.md` must match `main.rs`, including `USAGE`. Update both together.
@@ -60,6 +60,8 @@ Encoder and decoder run this same sequence:
 
 - **Built once, at the split, from prefix state only.** `Reducer::apply` runs at `t == split_pos`, in `eval::evaluate_with` and in both `compress` and `decompress`. Before the split every method runs the same full model, so `prefix_bits` matches across methods (`depth:d` aside).
 - **Sharing tables.** `maps[d]` maps a key to an index into the `tables` arena, so many keys can point to one table. A grouped context sets `cur[D]` to the shared table, and its parent stays its own `cur[D−1]`, which is the back-off rule in the root CLAUDE.md. `harness/tests/test_reference_reduced.py` checks this against hand-worked fractions.
+- **The escape count.** Every table blends with `Table::escape` rather than its distinct symbols. `Table::add` raises it on a new symbol, so an unshared table has `escape == syms.len()` and is unchanged to the bit. `Table::merge_from` adds the members' counts, so a shared table starts at Σ u_s; after that only a symbol new to the group raises it. A shared table costs 4 more bytes in `memory.rs` (`shared_table_extra`).
+- **`+partial`** runs `finish_prune` on the contexts the file omits, then `finish_group` on the rest, and adds the two hindsight losses. A dropped context is forgotten, so under `+grow+partial` it gets a fresh table if it returns.
 - **Metrics vs coding.** `apply(model, metrics = true)` also computes `hindsight_loss_bits`, using logs. The coding paths call it with `false`, keeping logs out, with one exception: `prune-greedy`'s ranking uses logs, so a file it compressed is only guaranteed to decode with the same binary.
 - **`--apply-at-start`** applies a `group:` file before the first byte, for the adaptive-cost calibration only (`harness/calibrate.py`). Nothing is built at the split in that mode, so the `n_ctx`, `n_distinct` and `n_groups` fields are 0.
 - **Adding a new method:** a `ReduceSpec` variant with parse and display, a case in `Reducer::apply`, header encoding in `header_bytes`/`from_header`, memory accounting in `memory.rs` only, and a docstring naming the game-abstraction idea. If it changes the header layout, bump `VERSION` in `codec.rs`.
