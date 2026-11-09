@@ -202,6 +202,7 @@ mod tests {
         assert!(decompress(b"XYZ\x02\x05\x00\x00", None).is_err());
         assert!(decompress(b"CTC\x09\x05\x00\x00", None).is_err());
         assert!(decompress(b"CTC\x03\x05\x3f\x00", None).is_err());
+        assert!(decompress(b"CTC\x03\x05\x40\x00", None).is_err());
         // A group file is side information the decoder must be given.
         assert!(decompress(b"CTC\x03\x05\x07\x00\x00\x00\x00\x00\x00", None).is_err());
     }

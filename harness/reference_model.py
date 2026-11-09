@@ -214,15 +214,22 @@ def prune_count(m):
     return build
 
 
-def grouped(groups, grow=False):
-    """``group:`` with ``groups`` = {context: group id}: pool each group's counts."""
+def grouped(groups, grow=False, partial=False):
+    """``group:`` with ``groups`` = {context: group id}: pool each group's counts.
+
+    With ``partial`` (``+partial``) prefix contexts that ``groups`` omits are
+    dropped, as in ``prune_count``; everything listed must be in the prefix.
+    """
 
     def build(top):
-        if set(groups) != set(top):
+        if partial:
+            if not set(groups) <= set(top):
+                raise ValueError("group map lists contexts absent from the prefix")
+        elif set(groups) != set(top):
             raise ValueError("group map must cover exactly the prefix's contexts")
         shared = {}
         result = {}
-        for ctx in sorted(top):
+        for ctx in sorted(groups):
             table = shared.setdefault(groups[ctx], _Table())
             for x, c in top[ctx].counts.items():
                 table.counts[x] = table.counts.get(x, 0) + c

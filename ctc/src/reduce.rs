@@ -14,6 +14,9 @@
 //! - `random:k`: random buckets at the same map cost, the control for RQ2.
 //! - `group:FILE`: an imperfect-recall information abstraction computed by the
 //!   harness (distribution-aware EMD, OCHS, merge cost, ...), read from a file.
+//!   With `+partial`, the contexts the file omits are dropped first, as in
+//!   pruning: the rarely reached information sets are removed and only the
+//!   rest are abstracted, so thin tables are never pooled.
 //!
 //! The structure is built once, at the split, from the counts of the prefix.
 
@@ -40,8 +43,13 @@ pub enum ReduceSpec {
     Hash(u64),
     /// k random groups, balanced over the prefix's contexts.
     Random { k: u64, grow: bool },
-    /// Groups read from a TSV of (context hex, group id).
-    Group { path: PathBuf, grow: bool },
+    /// Groups read from a TSV of (context hex, group id). With `partial`,
+    /// prefix contexts the file omits are dropped as in `prune-count`.
+    Group {
+        path: PathBuf,
+        grow: bool,
+        partial: bool,
+    },
 }
 
 impl ReduceSpec {
@@ -62,8 +70,13 @@ impl fmt::Display for ReduceSpec {
             ReduceSpec::PruneGreedy(n) => write!(f, "prune-greedy:{n}"),
             ReduceSpec::Hash(k) => write!(f, "hash:{k}"),
             ReduceSpec::Random { k, grow: g } => write!(f, "random:{k}{}", grow(*g)),
-            ReduceSpec::Group { path, grow: g } => {
-                write!(f, "group:{}{}", path.display(), grow(*g))
+            ReduceSpec::Group {
+                path,
+                grow: g,
+                partial,
+            } => {
+                let partial = if *partial { "+partial" } else { "" };
+                write!(f, "group:{}{}{partial}", path.display(), grow(*g))
             }
         }
     }
@@ -76,15 +89,28 @@ impl FromStr for ReduceSpec {
             Some((n, a)) => (n, Some(a)),
             None => (s, None),
         };
-        // Only the end of the spec can be the suffix: a path may contain '+'.
-        let (arg, grow) = match arg.and_then(|a| a.strip_suffix("+grow")) {
-            Some(a) => (Some(a), true),
-            None => (arg, false),
-        };
+        // Only the end of the spec can be a suffix: a path may contain '+'.
+        let (mut arg, mut grow, mut partial) = (arg, false, false);
+        loop {
+            match arg {
+                Some(a) if !grow && a.ends_with("+grow") => {
+                    arg = a.strip_suffix("+grow");
+                    grow = true;
+                }
+                Some(a) if !partial && a.ends_with("+partial") => {
+                    arg = a.strip_suffix("+partial");
+                    partial = true;
+                }
+                _ => break,
+            }
+        }
         if grow && !matches!(name, "group" | "random") {
             return Err(format!(
                 "+grow is only valid on group: and random:, got {s:?}"
             ));
+        }
+        if partial && name != "group" {
+            return Err(format!("+partial is only valid on group:, got {s:?}"));
         }
         let num = |a: Option<&str>| -> Result<u64, String> {
             let a = a.ok_or_else(|| format!("--reduce {name} needs a number, e.g. {name}:4"))?;
@@ -115,6 +141,7 @@ impl FromStr for ReduceSpec {
                 Some(p) if !p.is_empty() => Ok(ReduceSpec::Group {
                     path: PathBuf::from(p),
                     grow,
+                    partial,
                 }),
                 _ => Err("group:FILE.tsv needs a file".into()),
             },
@@ -272,6 +299,10 @@ fn shuffled(n: usize, seed: u64) -> Vec<usize> {
     v
 }
 
+/// Header flag bits on the reduce-kind byte (the kind is the low six bits).
+const FLAG_GROW: u8 = 0x80;
+const FLAG_PARTIAL: u8 = 0x40;
+
 /// A reduction ready to run: its spec, seed and, for `group:`, the loaded file.
 #[derive(Clone, Debug)]
 pub struct Reducer {
@@ -327,9 +358,12 @@ impl Reducer {
     /// adaptive-merge-cost calibration: the file's contexts share tables from
     /// the start. There are no prefix counts to check the file against.
     pub fn apply_at_start(&self, model: &mut Model) -> Result<(), String> {
-        let (ReduceSpec::Group { grow, .. }, Some(g)) = (&self.spec, &self.groups) else {
+        let (ReduceSpec::Group { grow, partial, .. }, Some(g)) = (&self.spec, &self.groups) else {
             return Err("--apply-at-start needs a group: spec".into());
         };
+        if *partial {
+            return Err("--apply-at-start has no prefix to drop contexts from: no +partial".into());
+        }
         model.group_top(&g.entries, g.n_groups, *grow);
         Ok(())
     }
@@ -406,12 +440,26 @@ impl Reducer {
                     &mut built,
                 );
             }
-            ReduceSpec::Group { grow, .. } => {
+            ReduceSpec::Group { grow, partial, .. } => {
                 let g = self.groups.as_ref().ok_or("group file not loaded")?;
-                self.check_covers_prefix(g, &snap)?;
-                self.finish_group(
-                    model, &g.entries, g.n_groups, *grow, &snap, metrics, &mut built,
-                );
+                if *partial {
+                    self.check_listed_in_prefix(g, &snap)?;
+                    let (listed, dropped): (Vec<_>, Vec<_>) = snap
+                        .iter()
+                        .cloned()
+                        .partition(|(key, _)| g.entries.binary_search_by_key(key, |e| e.0).is_ok());
+                    let dropped: Vec<u64> = dropped.iter().map(|e| e.0).collect();
+                    // Prune first: its hindsight reads the tables still in place.
+                    self.finish_prune(model, &snap, &dropped, metrics, &mut built);
+                    self.finish_group(
+                        model, &g.entries, g.n_groups, *grow, &listed, metrics, &mut built,
+                    );
+                } else {
+                    self.check_covers_prefix(g, &snap)?;
+                    self.finish_group(
+                        model, &g.entries, g.n_groups, *grow, &snap, metrics, &mut built,
+                    );
+                }
             }
         }
         Ok(built)
@@ -440,6 +488,27 @@ impl Reducer {
             g.entries.len(),
             extra.count(),
             snap.len()
+        ))
+    }
+
+    /// The leakage guard for `+partial`: a file may omit prefix contexts, but
+    /// everything it lists must have been seen in the prefix.
+    fn check_listed_in_prefix(
+        &self,
+        g: &GroupFile,
+        snap: &[(u64, Vec<(u8, u32)>)],
+    ) -> Result<(), String> {
+        let extra = g
+            .entries
+            .iter()
+            .filter(|e| snap.binary_search_by_key(&e.0, |s| s.0).is_err())
+            .count();
+        if extra == 0 {
+            return Ok(());
+        }
+        Err(format!(
+            "group file lists {extra} contexts absent from the prefix; \
+             a +partial file may only omit contexts, not add them"
         ))
     }
 
@@ -495,14 +564,14 @@ impl Reducer {
                 .map(|t| entropy_bits(&t.sorted()))
                 .sum();
             let separate: f64 = snap.iter().map(|(_, syms)| entropy_bits(syms)).sum();
-            built.hindsight_loss_bits = pooled - separate;
+            // Added, not assigned: `+partial` has already charged its pruning.
+            built.hindsight_loss_bits += pooled - separate;
         }
     }
 
     /// Spec bytes for the compressed-file header.
     pub fn header_bytes(&self) -> Vec<u8> {
-        const GROW: u8 = 0x80;
-        let flag = |g: bool| if g { GROW } else { 0 };
+        let flag = |g: bool| if g { FLAG_GROW } else { 0 };
         let mut out = Vec::new();
         match &self.spec {
             ReduceSpec::None => out.push(0),
@@ -525,8 +594,8 @@ impl Reducer {
                 put_varint(&mut out, *k);
                 put_varint(&mut out, self.seed);
             }
-            ReduceSpec::Group { grow, .. } => {
-                out.push(7 | flag(*grow));
+            ReduceSpec::Group { grow, partial, .. } => {
+                out.push(7 | flag(*grow) | if *partial { FLAG_PARTIAL } else { 0 });
                 let hash = self.groups.as_ref().map_or(0, |g| g.hash);
                 out.extend_from_slice(&hash.to_le_bytes());
             }
@@ -539,7 +608,14 @@ impl Reducer {
     /// same file, which is checked against the hash in the header.
     pub fn from_header(b: &[u8], group_file: Option<&Path>) -> Result<(Self, usize), String> {
         let first = *b.first().ok_or("truncated header")?;
-        let (kind, grow) = (first & 0x7f, first & 0x80 != 0);
+        let (kind, grow, partial) = (
+            first & !(FLAG_GROW | FLAG_PARTIAL),
+            first & FLAG_GROW != 0,
+            first & FLAG_PARTIAL != 0,
+        );
+        if partial && kind != 7 {
+            return Err(format!("+partial flag on reduce kind {kind} in header"));
+        }
         let mut pos = 1;
         let plain = |spec| Reducer {
             spec,
@@ -576,6 +652,7 @@ impl Reducer {
                     ReduceSpec::Group {
                         path: path.to_path_buf(),
                         grow,
+                        partial,
                     },
                     0,
                 )?;
@@ -610,6 +687,8 @@ mod tests {
             "random:64+grow",
             "group:g.tsv",
             "group:a+b.tsv+grow",
+            "group:g.tsv+partial",
+            "group:a+b.tsv+grow+partial",
         ] {
             let spec: ReduceSpec = s.parse().unwrap();
             assert_eq!(spec.to_string(), s);
@@ -624,6 +703,9 @@ mod tests {
             "foo",
             "hash:4+grow",
             "none+grow",
+            "hash:4+partial",
+            "random:4+partial",
+            "none+partial",
         ] {
             assert!(bad.parse::<ReduceSpec>().is_err(), "{bad}");
         }
@@ -631,9 +713,13 @@ mod tests {
             "group:a+b.tsv".parse::<ReduceSpec>().unwrap(),
             ReduceSpec::Group {
                 path: "a+b.tsv".into(),
-                grow: false
+                grow: false,
+                partial: false,
             }
         );
+        // Either order parses; the display is canonical.
+        let spec: ReduceSpec = "group:g.tsv+partial+grow".parse().unwrap();
+        assert_eq!(spec.to_string(), "group:g.tsv+grow+partial");
     }
 
     #[test]
@@ -661,6 +747,12 @@ mod tests {
                 assert_eq!(back.seed, 12345);
             }
         }
+    }
+
+    #[test]
+    fn partial_flag_is_only_valid_on_a_group_spec() {
+        let e = Reducer::from_header(&[FLAG_PARTIAL], None).err().unwrap();
+        assert!(e.contains("+partial"), "{e}");
     }
 
     #[test]

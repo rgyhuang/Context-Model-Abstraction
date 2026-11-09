@@ -47,8 +47,21 @@ fn tmp(name: &str) -> PathBuf {
 
 /// Write a group file assigning each prefix context the id `id(key index)`.
 fn write_groups(data: &[u8], name: &str, id: impl Fn(usize) -> u64) -> PathBuf {
+    write_groups_of(data, name, |_| true, id)
+}
+
+/// The same, listing only the contexts whose total count satisfies `keep`.
+fn write_groups_of(
+    data: &[u8],
+    name: &str,
+    keep: impl Fn(u64) -> bool,
+    id: impl Fn(usize) -> u64,
+) -> PathBuf {
     let mut s = String::new();
-    for (i, (key, _)) in prefix_snapshot(data, ORDER, split(data)).iter().enumerate() {
+    for (i, (key, syms)) in prefix_snapshot(data, ORDER, split(data)).iter().enumerate() {
+        if !keep(syms.iter().map(|&(_, c)| c as u64).sum()) {
+            continue;
+        }
         for b in key_bytes(*key, ORDER) {
             write!(s, "{b:02x}").unwrap();
         }
@@ -424,6 +437,90 @@ fn group_file_must_cover_exactly_the_prefix() {
     assert!(evaluate(&data, ORDER, split(&data), &r).is_err());
 }
 
+#[test]
+fn partial_listing_every_context_is_the_plain_spec() {
+    let data = sample();
+    let path = write_groups(&data, "partial_all.tsv", |i| (i % 9) as u64);
+    let (plain, partial) = (
+        run(&data, &group_spec(&path, "")),
+        run(&data, &group_spec(&path, "+partial")),
+    );
+    same_bits(partial.suffix_bits, plain.suffix_bits, "suffix");
+    same_bits(
+        partial.hindsight_loss_bits,
+        plain.hindsight_loss_bits,
+        "hindsight",
+    );
+    assert_eq!(partial.n_groups, 9);
+    assert_eq!(partial.memory.total_bytes, plain.memory.total_bytes);
+}
+
+#[test]
+fn partial_listing_no_context_drops_them_all() {
+    let data = sample();
+    let path = write_groups_of(&data, "partial_none.tsv", |_| false, |_| 0);
+    let partial = run(&data, &group_spec(&path, "+partial"));
+    let pruned = run(&data, "prune-count:4000000000");
+    same_bits(partial.suffix_bits, pruned.suffix_bits, "suffix");
+    same_bits(
+        partial.hindsight_loss_bits,
+        pruned.hindsight_loss_bits,
+        "hindsight",
+    );
+    assert_eq!(partial.n_groups, 0);
+    assert_eq!(partial.memory.total_bytes, pruned.memory.total_bytes);
+}
+
+#[test]
+fn partial_hindsight_is_pruning_plus_grouping() {
+    let data = sample();
+    let m = 3;
+    let path = write_groups_of(&data, "partial_m3.tsv", |n| n >= m, |i| (i % 7) as u64);
+    let r = run(&data, &group_spec(&path, "+partial"));
+
+    // The grouping part, by brute force over the listed contexts.
+    let (mut pooled, mut separate) = (BTreeMap::new(), 0.0);
+    let mut used = BTreeSet::new();
+    for (i, c) in brute_counts(&data, ORDER).values().enumerate() {
+        if c.values().sum::<u64>() >= m {
+            separate += entropy_bits(c);
+            used.insert(i % 7);
+            let g: &mut BTreeMap<u8, u64> = pooled.entry(i % 7).or_default();
+            for (&x, &n) in c {
+                *g.entry(x).or_default() += n;
+            }
+        }
+    }
+    let grouping: f64 = pooled.values().map(entropy_bits).sum::<f64>() - separate;
+    let pruning = run(&data, &format!("prune-count:{m}")).hindsight_loss_bits;
+    assert!(grouping > 0.0 && pruning > 0.0);
+    close(r.hindsight_loss_bits, pruning + grouping, "partial");
+    assert_eq!(r.n_groups, used.len() as u64);
+    // The omitted contexts cost nothing: only the listed ones are in the map.
+    let listed = prefix_snapshot(&data, ORDER, split(&data))
+        .iter()
+        .filter(|(_, syms)| syms.iter().map(|&(_, c)| c as u64).sum::<u64>() >= m)
+        .count() as u64;
+    let bits = listed * (8 + ceil_log2(r.n_groups));
+    assert_eq!(r.memory.top_ctx_bytes, bits.div_ceil(8));
+}
+
+#[test]
+fn partial_still_refuses_contexts_absent_from_the_prefix() {
+    let data = sample();
+    let path = write_groups_of(&data, "partial_base.tsv", |n| n >= 2, |i| i as u64);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let p = tmp("partial_extra.tsv");
+    std::fs::write(&p, format!("ffffff\t9999\n{text}")).unwrap();
+    let r = reducer(&spec(&group_spec(&p, "+partial")));
+    let e = evaluate(&data, ORDER, split(&data), &r).unwrap_err();
+    assert!(e.contains("absent from the prefix"), "{e}");
+    // Without +partial an incomplete file is still refused.
+    let r = reducer(&spec(&group_spec(&path, "")));
+    let e = evaluate(&data, ORDER, split(&data), &r).unwrap_err();
+    assert!(e.contains("cover exactly"), "{e}");
+}
+
 /// The calibration run: two contexts share one table from the first byte,
 /// and every other context behaves as in `none`.
 #[test]
@@ -483,6 +580,11 @@ fn every_method_round_trips_within_tolerance() {
     }
     let path = write_groups(&data, "rt.tsv", |i| (i % 9) as u64);
     for suffix in ["", "+grow"] {
+        let r = reducer(&spec(&group_spec(&path, suffix)));
+        roundtrip_with(suffix, &data, ORDER, split(&data), &r, true);
+    }
+    let path = write_groups_of(&data, "rt_partial.tsv", |n| n >= 2, |i| (i % 9) as u64);
+    for suffix in ["+partial", "+grow+partial"] {
         let r = reducer(&spec(&group_spec(&path, suffix)));
         roundtrip_with(suffix, &data, ORDER, split(&data), &r, true);
     }

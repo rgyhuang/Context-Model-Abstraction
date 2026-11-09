@@ -20,7 +20,7 @@ usage:
   ctc check FILE [--order D] [--split S] [--reduce SPEC] [--seed N] [--json]
 defaults: --order 5 --split 0.5 --reduce none --seed 0
 SPEC: none | none-frozen | depth:d | prune-count:m | prune-greedy:n | hash:K
-      | random:k[+grow] | group:FILE.tsv[+grow]";
+      | random:k[+grow] | group:FILE.tsv[+grow][+partial]";
 
 struct Args {
     pos: Vec<String>,

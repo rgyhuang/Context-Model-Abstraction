@@ -67,6 +67,32 @@ fn roundtrip_reductions(name: &str, data: &[u8]) {
             ReduceSpec::Group {
                 path: path.clone(),
                 grow,
+                partial: false,
+            },
+            0,
+        )
+        .unwrap();
+        roundtrip_with(name, data, 5, split, &r, true);
+    }
+
+    // The control: drop the once-seen contexts, group the rest.
+    let mut survivors = String::new();
+    for (i, (key, syms)) in snap.iter().enumerate() {
+        if syms.iter().map(|&(_, c)| c as u64).sum::<u64>() >= 2 {
+            for b in key_bytes(*key, 5) {
+                write!(survivors, "{b:02x}").unwrap();
+            }
+            writeln!(survivors, "\t{}", i % 16).unwrap();
+        }
+    }
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("partial_{name}.tsv"));
+    std::fs::write(&path, survivors).unwrap();
+    for grow in [false, true] {
+        let r = Reducer::new(
+            ReduceSpec::Group {
+                path: path.clone(),
+                grow,
+                partial: true,
             },
             0,
         )

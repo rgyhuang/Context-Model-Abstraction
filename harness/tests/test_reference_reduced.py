@@ -100,6 +100,59 @@ def test_group_file(ctc, tmp_path, order, k, grow):
         compare(data, ctc(f, order, f"group:{path}{suffix}"), order, ref.grouped(groups, grow))
 
 
+@pytest.mark.parametrize("order,k,m", [(2, 3, 2), (3, 10, 2), (3, 4, 3), (5, 25, 2)])
+@pytest.mark.parametrize("grow", [False, True])
+def test_partial_group_file(ctc, tmp_path, order, k, m, grow):
+    """``+partial``: contexts seen fewer than m times are dropped, the rest grouped."""
+    for name, data in inputs():
+        f = tmp_path / f"{name}.bin"
+        f.write_bytes(data)
+        counts = ref.prefix_counts(data, order, 0.5)
+        groups = {
+            c: g
+            for c, g in groups_for(data, order, k, seed=order * 10 + k).items()
+            if sum(counts[c].values()) >= m
+        }
+        path = tmp_path / f"{name}_{order}_{k}_m{m}.tsv"
+        contexts = sorted(groups)
+        write_groups(path, contexts, [groups[c] for c in contexts])
+        spec = f"group:{path}{'+grow' if grow else ''}+partial"
+        compare(data, ctc(f, order, spec), order, ref.grouped(groups, grow, partial=True))
+
+
+def test_partial_drops_what_it_omits_by_hand():
+    """As ``test_shared_table_blends_with_the_escape_count``, with "ab" omitted.
+
+    At t=6 (byte x, context "ab"), order 0 has seen x,a,b,y,a,b so
+    {x:1, a:2, b:2, y:1}, N=6, u=4, and order 1 "b" has {y:1}, N=1, u=1.
+      p0(x) = (1 + 4/256) / (6 + 4)
+      p1(x) = (0 + 1 * p0(x)) / (1 + 1)
+    Dropped, "ab" backs off to its parent, so the prediction is p1(x); kept in
+    its own group it would be p2(x) = (0 + p1(x)) / (1 + 1), half of it.
+    """
+    groups = {b"xa": 0, b"ya": 0, b"by": 2}
+    bits = ref.code_lengths_reduced(ESCAPE_DATA, 2, 6, ref.grouped(groups, partial=True))
+    p0 = (1 + Fraction(4, 256)) / 10
+    p1 = p0 / 2
+    assert bits[6] == pytest.approx(-math.log2(ref.floored(p1, exact=True)), abs=1e-12)
+    with pytest.raises(ValueError):
+        ref.code_lengths_reduced(ESCAPE_DATA, 2, 6, ref.grouped(groups))
+    with pytest.raises(ValueError):
+        extra = {**groups, b"qq": 5}
+        ref.code_lengths_reduced(ESCAPE_DATA, 2, 6, ref.grouped(extra, partial=True))
+
+
+def test_partial_matches_ctc_on_the_hand_worked_case(ctc, tmp_path):
+    f = tmp_path / "partial.bin"
+    f.write_bytes(ESCAPE_DATA)
+    groups = {b"xa": 0, b"ya": 0, b"by": 2}
+    path = tmp_path / "partial.tsv"
+    contexts = sorted(groups)
+    write_groups(path, contexts, [groups[c] for c in contexts])
+    build = ref.grouped(groups, partial=True)
+    compare(ESCAPE_DATA, ctc(f, 2, f"group:{path}+partial"), 2, build)
+
+
 def test_grouped_context_backs_off_to_its_own_parent():
     """Hand-worked exact probabilities, D = 2, with the prefix "xabyac".
 
