@@ -2,12 +2,15 @@
 
 ## Open questions for Roy
 
-1. **α for the adaptive merge cost: the grid answers this.** α = 1/256 is better than α = 1/2 at every k on text (e.g. 2.269 vs 2.338 at k = n_distinct/2) and equal or better on binary, and the no-gain stop at α = 1/2 collapses text to a quarter as many groups as α = 1/256 for 0.08 bpb worse. Unless you object, α = 1/256 becomes the default in CLAUDE.md and α = 1/2 is reported as the KT reference.
-2. **The memory floor (orders 0..4) is 47% of `none`'s memory on text and 58% on binary**, and every grouping curve lives in the 1–2.5 MB just above it. It compresses the x-axis but does not dominate it; the `top_memory` plots show the same curves on a log axis above the floor. I'd leave "grouping orders below D" at P2.
+1. **The memory floor (orders 0..4) is 47% of `none`'s memory on text and 58% on binary**, and every grouping curve lives in the 1–2.5 MB just above it. It compresses the x-axis but does not dominate it; the `top_memory` plots show the same curves on a log axis above the floor. I'd leave "grouping orders below D" at P2.
 
 ## Resolved 2026-11-09
 
-**The pooled-table blend → both fixes, (c1) as the model amendment and (b) as the control.** Roy approved changing how the model reads a *shared* table: the escape count e_g = Σ members' u_s replaces u_g (CLAUDE.md, Model), which restores the parent's weight to what the members had separately and leaves every unshared table bit-identical. The method-level control, `group:FILE+partial` with `--min-count m` (prune the rare contexts, group the survivors), runs alongside. The first M3 grids are kept as `results/m3_d5_wb.csv` and `m3_d4_wb.csv` (stock Witten–Bell) so the before/after is itself a result: the learner's share of the grouping-vs-pruning gap. The task brief for the implementing agent is [`docs/handoff-2026-11-09.md`](handoff-2026-11-09.md). The original question, for the record:
+**α for the adaptive merge cost → 1/256 is the default, and α = 1/2 stays in the grid as the KT reference** (Roy; `c776ea2` for the code, `2de9401` for CLAUDE.md). The grids support it: on the rerun α = 1/256 beats α = 1/2 by 0.052 bpb on text at D = 5 and 0.108 at D = 4, and is equal or better on binary. The original question, for the record:
+
+> α for the adaptive merge cost: the grid answers this. α = 1/256 is better than α = 1/2 at every k on text (e.g. 2.269 vs 2.338 at k = n_distinct/2) and equal or better on binary, and the no-gain stop at α = 1/2 collapses text to a quarter as many groups as α = 1/256 for 0.08 bpb worse. Unless you object, α = 1/256 becomes the default in CLAUDE.md and α = 1/2 is reported as the KT reference.
+
+**The pooled-table blend → both fixes, (c1) as the model amendment and (b) as the control.** Roy approved changing how the model reads a *shared* table: the escape count e_g = Σ members' u_s replaces u_g (CLAUDE.md, Model), which restores the parent's weight to what the members had separately and leaves every unshared table bit-identical. The method-level control, `group:FILE+partial` with `--min-count m` (prune the rare contexts, group the survivors), runs alongside. The first M3 grids are kept as `results/m3_d5_wb.csv` and `m3_d4_wb.csv` (stock Witten–Bell) so the before/after is itself a result: the learner's share of the grouping-vs-pruning gap. The task brief for the implementing agent is [`docs/handoff-2026-11-09.md`](handoff-2026-11-09.md); it is implemented in `c611870` (the escape count, memory, format v3), `29cd711` (`+partial`) and `c776ea2` (the harness). The original question, for the record:
 
 > Grouping loses to pruning on text because of how the model blends a shared table, not because of the distances. The M3 grid puts every grouping curve 0.15–0.2 bpb above `prune-greedy` at equal memory on text, and the *lossless* pre-pass alone, which loses exactly 0 bits in hindsight, costs +0.17 bpb. The pre-pass pools thousands of once-seen contexts with the same next byte into one table with N_g in the hundreds and u_g = 1, so the Witten–Bell weight u_g/(N_g + u_g) of the informative order-4 parent drops to under 1%, where separate N = 1 tables would each give the parent half the weight. Options: (a) report as is; (b) prune rare contexts first and group only the survivors; (c) blend a shared table with the parent using a weight that reflects how many contexts it pools.
 
@@ -19,7 +22,13 @@ The three questions from the morning session were answered by Roy as follows and
 2. **Order → run both D = 5 (primary) and D = 4 (secondary), pre-registered before any grouping result exists.** At D = 5, `depth:D−1` is the point to beat and RQ1 coincides with RQ3; at D = 4 `none` beats `depth:3` by ~6% on text, giving RQ1 its classic trade-off and better-populated contexts for RQ2. Recorded in CLAUDE.md (Evaluation protocol, M3). `m1_check` now records both orders.
 3. **Renamed `claude.md` → `CLAUDE.md`** (`git mv`). The root LaTeX build artifacts were deleted (already gitignored).
 
-## Status (2026-11-08, evening)
+## Status (2026-11-09)
+
+**The escape-count amendment and the `+partial` control are implemented and the M3 grids are rerun at D = 5 and D = 4,** per [`docs/handoff-2026-11-09.md`](handoff-2026-11-09.md); `m3_d5_dist` ran for the first time. Results are under "M3 rerun" below. In short: the amendment removes about three quarters of grouping's deficit against pruning on text but does not close it at D = 5; grouping now beats `depth:3` at D = 4, wins on binary at one setting, and beats `none` on 8 of 24 files with no memory limit at D = 5. Rust tests 56 and Python tests 415 pass. The D = 5 grid took 13 minutes on 12 cores, D = 4 6 minutes and `m3_d5_dist` 26 minutes.
+
+**Next, in order, before the Nov 13 freeze:** (1) M4: the memory-constant sensitivity plots (`--mem-ctx-bytes 4|16`, `--mem-map-factor 1.23`), an L sweep for the merge-cost methods, enwik7 for `prune-greedy`, `agglomerative/hindsight L=1` and `kmeans/emd_tree L=1`; online grouping only if time allows. (2) M5: `docs/results.md`, one paragraph per RQ.
+
+## Status (2026-11-08, evening; superseded by the section above)
 
 **M3 P0 is done at D = 5 and D = 4.** `harness/grid.py` (TOML config → `results/NAME.csv`), `harness/plot.py` (memory-vs-bpb per file kind, per-file panels, hindsight-vs-heldout), and the configs `configs/m3_d5.toml`, `m3_d4.toml`, `m3_d5_dist.toml` exist and are tested. The D = 5 grid is 3,625 rows (25 files × 145 points) and took 16 minutes on 12 cores, the D = 4 grid 3,600 rows in 8; book1's EMD k-means is the long pole. Results and the RQ summary are below.
 
@@ -32,6 +41,22 @@ The three questions from the morning session were answered by Roy as follows and
 **What's left unverified.** Slonim & Tishby's paper couldn't be downloaded (the connection timed out). The agglomerative criterion comes from CLAUDE.md and is pinned by the required identity test (hindsight cost = entropy difference = N_g × weighted JS).
 
 ## Decisions (with reasons)
+
+### M3 rerun (2026-11-09)
+
+- **The `+partial` control went into the configs before the rerun, not after.** `results/CLAUDE.md` forbids appending rows from another commit, and the brief's order (rerun, then add the control) would have mixed two commits in one CSV. Each of the three CSVs comes from one run at `2de940178142`.
+- **The reference model's escape count went into the same commit as the Rust model** (`c611870`), not a later one as the brief listed, because the cross-check tests fail in between and tests must pass before every commit.
+- **Cached group files were reused, after a check.** 1,224 group files regenerated by today's code on six files at both orders were byte-identical to the cached ones (scratch script, not a results row).
+- **A dropped context seen again under `+grow+partial` gets a fresh table.** A pruned context costs 0 bytes and leaves no record, so the model cannot tell it from a new one. Recorded in CLAUDE.md's CLI list.
+- **`--apply-at-start` refuses `+partial`,** since at the first byte there is no prefix to drop contexts from.
+- **A `+partial` flag on any reduce kind other than `group:` is refused in the header,** rather than ignored.
+- **`shared_table_extra` is a `MemoryModel` field and a CSV column (`mem_shared_extra`) with no CLI flag,** as the brief specified. M4's sensitivity plots vary only the two constants CLAUDE.md names; a run that varied this one would need a flag.
+- **`group_contexts` labels a left-out context −1,** and `hindsight_loss` skips those, so `min_count = 1` runs the old code path unchanged.
+- **Python's hindsight for a `+partial` row takes the pruning part from the order D−1 counts** (`ctc counts --order D-1`), which are the parent tables the pruning cost uses, so the grid's Python-vs-`ctc` check still covers the whole number.
+- **`k` fractions for the control are of n_distinct among the survivors,** per the brief. The CSV's `n_distinct` column remains the whole prefix's, as `ctc` reports it.
+- **Row names.** The lossless control's `method` is `lossless+partial`, parallel to `group+partial`. `min_count` is part of the row key; older CSVs read as 1. Non-adaptive rows keep 0.5 as a placeholder in the key (`NO_ALPHA`), so the α default does not touch them.
+- **Plots.** A `+partial` series keeps its parent's color and uses marker X, so every other series has the same color as in the `_wb` plots. Within-family rank correlations count `+partial` as separate families because their loss includes pruning.
+- **`m3_d5_dist` has no baselines,** so its plots show k-means and pairwise only. Its numbers enter RQ2 through `m3_d5_dist_agg.csv`.
 
 ### M3 (2026-11-08)
 
@@ -47,12 +72,12 @@ The three questions from the morning session were answered by Roy as follows and
 
 - **The reduced structure is built once, at the split; before it every method runs the full model.** That follows CLAUDE.md, and it means `prefix_bits` is the same across methods, so `heldout_bpb` differences come only from the reduction (`depth:d` aside, which is shallower from the start).
 - **`random:k` is balanced: a seeded shuffle of the sorted contexts, then position mod k.** CLAUDE.md's test needs k = n_ctx to reproduce `none-frozen`, so `random:k` has to be a bijection there. Independent uniform draws would not be.
-- **A group file applied at the split must list exactly the prefix's contexts, or `ctc` refuses it.** A listed context the prefix never saw would mean the clustering read the suffix, so this doubles as a leakage guard.
+- **A group file applied at the split must list exactly the prefix's contexts, or `ctc` refuses it.** A listed context the prefix never saw would mean the clustering read the suffix, so this doubles as a leakage guard. Amended 2026-11-09: with `+partial` the file may omit contexts, which are dropped, but everything it lists must still be in the prefix.
 - **Bits per grouped context use the actual number of groups** (⌈log2 n_groups⌉), not the k requested. `hash:K` charges all K tables even if a slot is never used.
 - **`n_groups` is the number of order-D count tables held after the build:** the groups, K for `hash:K`, the surviving contexts for pruning and `none-frozen`, and 0 for `depth:d` with d < D. `memory_bytes` is the total; `memory_lower_bytes` is orders below D, which is the floor to mark on the plots.
 - **`--mem-ctx-bytes` and `--mem-map-factor`** let the pre-freeze sensitivity plots change the constants without changing the memory code.
 - **`--apply-at-start`** applies a group file from the first byte. CLAUDE.md's calibration needs "the exact Witten–Bell bits lost when only that pair is merged" on the prefix, and the structure normally appears only at the split.
-- **Compressed format v2** stores the split, the spec's parameters, the seed for `random:`, and a 32-bit hash of the group file. A group file is side information: the decoder must be handed the same file and refuses a different one.
+- **Compressed format v2** (v3 since 2026-11-09, when shared tables changed what they decode to) stores the split, the spec's parameters, the seed for `random:`, and a 32-bit hash of the group file. A group file is side information: the decoder must be handed the same file and refuses a different one.
 - **`prune-greedy` ranks by KL, so a file it compressed is guaranteed to decode only with the same binary** (libm logs). Other methods keep logs out of the coding path.
 - **Class tree.** A letter byte has an edge to its case pair, and the pair has an edge to the letter class; every other byte has one edge to its class; each class has an edge to the root. All weights are 1. So a↔A is 2, a↔b is 4, 0↔1 is 2, and a letter to a non-letter is 5. Whitespace is space, tab, LF, VT, FF and CR; control is the other bytes below 0x20 plus 0x7F.
 - **k-means++ sampling** is ∝ N_s · d² for feature distances. For KL it is ∝ the hindsight merge cost, which is already in bits and already squared-like (KL is a Bregman divergence). The best of 3 restarts is the lowest weighted within-cluster sum of squares (Ganzfried & Sandholm) for feature distances and the lowest hindsight loss for KL.
@@ -95,6 +120,103 @@ The three questions from the morning session were answered by Roy as follows and
 - **Git.** The repo was initialized this session. M1 work is on branch `m1`, on top of an initial commit on `main` that holds only the proposal and CLAUDE.md. Merge `m1` into `main` when you're happy with it.
 
 ## Results so far
+
+### M3 rerun: the escape count and the `+partial` control (2026-11-09)
+
+From [`results/m3_d5.csv`](../results/m3_d5.csv) (4,250 rows), [`results/m3_d4.csv`](../results/m3_d4.csv) (4,225 rows) and [`results/m3_d5_dist.csv`](../results/m3_d5_dist.csv) (600 rows, the remaining k-means distances, one seed), all at commit `2de940178142`, split 0.5, aggregated in [`m3_d5_agg.csv`](../results/plots/m3_d5_agg.csv), [`m3_d4_agg.csv`](../results/plots/m3_d4_agg.csv) and [`m3_d5_dist_agg.csv`](../results/plots/m3_d5_dist_agg.csv). The "stock" columns are the same points in `m3_d5_wb.csv` and `m3_d4_wb.csv` (commit `af0e620e`), where a shared table blends with u_g. Plots at D = 5: [text](../results/plots/m3_d5_memory_text.png), [binary](../results/plots/m3_d5_memory_binary.png), [above the floor](../results/plots/m3_d5_top_memory_text.png), [per file](../results/plots/m3_d5_files.png), hindsight vs heldout for [text](../results/plots/m3_d5_hindsight_text.png) and [binary](../results/plots/m3_d5_hindsight_binary.png). D = 4: [text](../results/plots/m3_d4_memory_text.png), [binary](../results/plots/m3_d4_memory_binary.png), [per file](../results/plots/m3_d4_files.png), [hindsight](../results/plots/m3_d4_hindsight_text.png). Memory in MB of the modeled layout, memory and bits summed over the kind's distinct files, seeded methods averaged over seeds. The floors are as before: orders 0..4 are 11.69 MB (text) and 11.40 MB (binary), orders 0..3 are 4.28 MB and 5.09 MB. "m≥3" is the control: contexts seen fewer than 3 times are dropped and the survivors grouped.
+
+**Text, D = 5, 18 files.** Each method at its best point.
+
+| method | memory | heldout_bpb | stock memory | stock bpb |
+|---|---|---|---|---|
+| prune-greedy, 12.5% of contexts kept | 13.28 | **2.053** | 13.28 | 2.053 |
+| prune-count:10 | 12.74 | 2.072 | 12.74 | 2.072 |
+| depth:4 (the floor) | 11.69 | 2.078 | 11.69 | 2.078 |
+| none | 24.85 | 2.079 | 24.85 | 2.079 |
+| control: k-means, class-tree EMD, L=1, m≥3 | 13.04 | 2.080 | | |
+| control: lossless pre-pass, m≥3 | 13.75 | 2.083 | | |
+| control: agglomerative, hindsight, L=1, m≥3 | 13.12 | 2.084 | | |
+| none-frozen | 20.79 | 2.084 | 20.79 | 2.084 |
+| k-means, class-tree EMD, L=1, k = n_distinct/2 | 14.00 | 2.092 | 13.88 | 2.199 |
+| agglomerative, adaptive α=1/256, L=0, same k | 13.77 | 2.097 | 13.65 | 2.269 |
+| agglomerative, hindsight, L=1, same k | 14.03 | 2.099 | 13.91 | 2.212 |
+| lossless pre-pass, +grow | 18.85 | 2.100 | 18.60 | 2.250 |
+| k-means, KL, L=1, same k | 13.96 | 2.101 | 13.84 | 2.220 |
+| adaptive α=1/256 no-gain stop, +grow (RQ3) | 17.24 | 2.104 | 17.20 | 2.295 |
+| lossless pre-pass alone (hindsight loss 0) | 14.79 | 2.105 | 14.54 | 2.255 |
+| agglomerative, hindsight, L=0, same k | 14.12 | 2.110 | 13.99 | 2.277 |
+| agglomerative, adaptive α=1/2, L=0, same k | 13.78 | 2.149 | 13.65 | 2.338 |
+| k-means, OCHS-L2, L=1, same k | 13.87 | 2.221 | 13.75 | 2.420 |
+| random, k = n_ctx/2 | 18.22 | 2.236 | 17.27 | 2.239 |
+| pairwise/adaptive (Alg. 3), L=2, same k | 13.62 | 2.286 | 13.51 | 2.441 |
+| hash, K = n_ctx/2 | 17.67 | 2.523 | 16.73 | 2.536 |
+
+**Binary, D = 5, 6 distinct files.**
+
+| method | memory | heldout_bpb | stock memory | stock bpb |
+|---|---|---|---|---|
+| agglomerative, hindsight, L=1, k = n_distinct/2 | 12.21 | **1.826** | 12.19 | 1.839 |
+| prune-greedy, 6.25% kept | 11.72 | 1.841 | 11.72 | 1.841 |
+| prune-count:20 | 11.62 | 1.844 | 11.62 | 1.844 |
+| none-frozen | 16.10 | 1.856 | 16.10 | 1.856 |
+| random, k = n_ctx/2 | 14.56 | 1.867 | 14.01 | 1.867 |
+| none | 19.82 | 1.872 | 19.82 | 1.872 |
+| depth:3 | 5.09 | 1.877 | 5.09 | 1.877 |
+| lossless pre-pass alone | 12.24 | 1.879 | 12.21 | 1.945 |
+| agglomerative, adaptive α=1/256, L=0, no-gain stop | 12.10 | 1.880 | | |
+| agglomerative, hindsight, L=0, k = n_distinct/2 | 12.14 | 1.880 | 12.12 | 1.948 |
+| control: lossless pre-pass, m≥3 | 11.58 | 1.904 | | |
+| k-means, class-tree EMD, L=1, same k | 12.22 | 1.940 | 12.20 | 1.961 |
+| k-means, KL, L=1, same k | 12.21 | 1.941 | 12.19 | 1.963 |
+| k-means, OCHS-L2, L=1, same k | 12.22 | 1.995 | 12.20 | 2.075 |
+| hash, K = n_ctx/2 | 14.28 | 2.063 | 13.74 | 2.077 |
+| control: agglomerative, hindsight, L=1, m≥3 | 11.51 | 2.111 | | |
+| control: k-means, class-tree EMD, L=1, m≥3 | 11.52 | 2.112 | | |
+
+**D = 4 (secondary), each method at its best point.**
+
+| method | text memory | text bpb | text stock | binary memory | binary bpb | binary stock |
+|---|---|---|---|---|---|---|
+| none | 11.69 | 2.078 | 2.078 | 11.40 | 1.881 | 1.881 |
+| prune-greedy | 7.43 | 2.091 | 2.091 | 5.76 | 1.853 | 1.853 |
+| none-frozen | 9.78 | 2.097 | 2.097 | 8.77 | 1.867 | 1.867 |
+| prune-count | 7.76 | 2.107 | 2.107 | 5.89 | 1.855 | 1.855 |
+| lossless pre-pass, +grow | 8.68 | 2.110 | 2.190 | 8.52 | 1.911 | 1.984 |
+| control: lossless pre-pass, m≥3 | 6.22 | 2.125 | | 5.34 | 1.912 | |
+| lossless pre-pass alone | 6.76 | 2.129 | 2.208 | 5.89 | 1.897 | 1.970 |
+| control: agglomerative, hindsight, L=1, m≥3 | 5.62 | 2.137 | | 5.25 | 2.184 | |
+| control: k-means, class-tree EMD, L=1, m≥3 | 5.55 | 2.138 | | 5.26 | 2.184 | |
+| k-means, class-tree EMD, L=1, k = n_distinct/2 | 6.03 | 2.140 | 2.192 | 5.82 | 1.956 | 1.977 |
+| agglomerative, hindsight, L=0, same k | 6.15 | 2.142 | 2.235 | 5.77 | 1.899 | 1.975 |
+| agglomerative, hindsight, L=1, same k | 6.06 | 2.142 | 2.197 | 5.81 | **1.844** | 1.857 |
+| agglomerative, adaptive α=1/256, L=0, same k | 5.80 | 2.143 | 2.240 | 5.74 | 1.901 | 1.978 |
+| depth:3 (the floor) | 4.28 | 2.265 | 2.265 | 5.09 | 1.877 | 1.877 |
+| random, k = n_ctx/2 | 8.30 | 2.280 | 2.282 | 7.55 | 1.883 | 1.884 |
+| hash, K = n_ctx/2 | 7.93 | 2.494 | 2.503 | 7.33 | 2.000 | 2.003 |
+
+**RQ1 (equal memory).** On text at D = 5 grouping still loses to pruning, but by about a quarter of the old gap. `prune-greedy` stays at 2.053–2.059 from 12.0 to 14.5 MB. The best grouping points sit at 13.0–14.0 MB and reach 2.080–2.097, which is 0.03–0.04 above `prune-greedy` at the same memory, against 0.15–0.20 before. Below about 13 MB the grouping curves climb quickly (the k-means control is 2.136 at 12.41 MB and 2.457 at 12.06 MB). No grouping beats `depth:4` (2.078 at the 11.69 MB floor), so at D = 5 the order-5 level is still better dropped than shared on text. At D = 4, where that level carries information, grouping beats `depth:3` (2.265 at 4.28 MB) from about 5 MB and comes within about 0.02–0.04 of `prune-greedy`: the k-means control is 2.138 at 5.55 MB against `prune-greedy` at 2.117 (5.34 MB) and 2.099 (6.11 MB). It beats `prune-count` at about equal memory there (2.152 at 5.49 MB). On binary, grouping now wins at both orders, but only at one setting: `agglomerative/hindsight L=1` at k = n_distinct/2 gives 1.826 at 12.21 MB against `prune-greedy`'s 1.841–1.842 at 12.0–12.6 MB (D = 5), and 1.844 at 5.81 MB against 1.853 at 5.76 MB (D = 4). Most of that is kennedy.xls: 1.891 bpb with 297 tables against 2.001 for `none`, 1.961 for `none-frozen` and 1.945 for `prune-greedy`'s best, at 57% of `none`'s memory. At smaller k the L = 1 binary curves are far worse (2.05–2.08), and for k ≤ n_distinct/16 they are pinned at one table per bucket. Grouping beats the similarity-blind reductions as before.
+
+**The learner's share of the gap.** The before/after isolates how much of the original deficit came from the blend. On text at D = 5 the pre-pass penalty over `none-frozen` falls from 0.171 to 0.021 bpb, and the k-means/EMD gap to `prune-greedy` from 0.146 to 0.039, so most of the deficit was the learner and not the abstraction: 88% of the pre-pass penalty and 73% of the k-means/EMD gap.
+
+**The `+partial` control at m = 3.** On text it uses less memory than `prune-count:3` (13.04–13.75 MB against 14.91 at D = 5, 5.55–6.22 against 6.98 at D = 4) and costs slightly more: 2.080–2.084 against 2.076 at D = 5 and 2.125–2.138 against 2.115 at D = 4. At equal memory it loses to pruning harder at D = 5 (`prune-count` is 2.072–2.073 from 12.74 to 13.40 MB, the control 2.080 at 13.04 MB) and is level with or slightly better than `prune-count` at D = 4. On binary it hurts: 1.904 for the lossless version and 2.11 once the survivors are clustered, against 1.845 for `prune-count:3` at D = 5 (1.912, 2.18 and 1.855 at D = 4). The lossless control's own result says the clustering step accounts for most of that jump.
+
+**RQ2 (which distance and clustering).** At k = n_distinct/2, L = 1, k-means on text at D = 5: L2 2.088, class-tree EMD 2.092, L1 2.093, KL 2.101, byte-order EMD 2.121, OCHS-L2 2.221 (L1, L2 and byte-order EMD are one seed from `m3_d5_dist`; at seed 0 EMD is 2.0925 and KL 2.1004, and EMD's three-seed spread is about 0.001). At k = n_distinct/8: EMD 2.140, L1 2.140, L2 2.143, KL 2.165, byte-order EMD 2.241, OCHS 2.451. On binary at n_distinct/2: L2 1.936, L1 1.939, EMD 1.940, KL 1.941, byte-order EMD 1.946, OCHS 1.995. So class-tree EMD, L1 and L2 are tied on this data, KL is close behind, and byte-order EMD and OCHS are clearly worse. The class-tree ground metric gives EMD no advantage over plain L1 or L2 on this data; the earlier ranking of EMD first (2.199 against KL's 2.220) came from a comparison without L1 and L2, and there are no stock-blend rows for L1 and L2 to say whether the blend changed that. Choice of recall matters more than distance at small k: at k = n_distinct/32 on text, agglomerative at L = 0 gives 2.147 (hindsight) and 2.149 (adaptive α=1/256) against 2.287 for k-means/EMD at L = 1, whose bucket floor binds. Pairwise clustering (Algorithm 3) is still last among the working methods at 2.286 on text, and 2.412 with class-tree EMD. α = 1/256 beats α = 1/2 at both orders, by 0.052 and 0.108 on text and by 0.009 and 0.007 on binary.
+
+**RQ3 (no memory limit).** In aggregate, no: the adaptive no-gain stop with `+grow` (α = 1/256) is 2.104 at D = 5 and 2.153 at D = 4 on text, against 2.079 and 2.078 for `none`. Per file the answer has changed. Under the stock blend this method beat `none` on 0 of 24 files at either order. With the escape count it beats `none` on 8 of 24 at D = 5 (5 text, 3 binary): xargs.1 by 0.062 bpb, asyoulik.txt 0.032, geo 0.016, grammar.lsp 0.007, paper1 and plrabn12.txt 0.004, pic 0.002, obj1 under 0.001. At D = 4 it is 3 of 24 (geo 0.024, pic 0.002, xargs.1 under 0.001). So grouping can help some files without a memory limit, modestly, and the largest gains are on small files. The abstraction pathology of Waugh et al. survives on kennedy.xls: adding later contexts makes the no-gain grouping worse (frozen 1.998, `+grow` 2.038, `none` 2.001 at D = 5; 2.017, 2.061, 2.014 at D = 4).
+
+**Hindsight vs heldout.** Spearman ρ between hindsight loss and the excess over `none-frozen`, over all method points: +0.93 on text and +0.76 on binary at D = 5 (stock +0.91, +0.87), +0.97 and +0.84 at D = 4 (stock +0.95, +0.79). Within k-means it is +1.00 at D = 5 and +0.99/+1.00 at D = 4; within agglomerative +0.90/+0.82 at D = 5 and +0.98/+0.82 at D = 4. The offset at hindsight 0, the pre-pass's excess over `none-frozen`, shrinks from +0.171 to +0.021 on text and from +0.089 to +0.023 on binary at D = 5, and from +0.111 to +0.032 and +0.103 to +0.030 at D = 4. The sign flip for pruning remains at D = 5 (`prune-count` ρ = −0.94): dropping more loses more hindsight bits yet lowers `heldout_bpb`. Hindsight loss therefore ranks groupings within a family almost perfectly and no longer carries a large constant offset, but still cannot rank pruning against grouping.
+
+**Check against the handoff's §6.** Every prediction held except one.
+
+- `none`, `none-frozen`, `depth` and `prune-*` rows are identical to the `_wb` CSVs to the last float bit (925 rows joined over both orders), as are their memory and hindsight columns.
+- Hindsight loss and `prefix_bits` are unchanged on all 6,300 shared-table rows, `n_groups` is unchanged, and memory rose by exactly 4 bytes per table.
+- `random` and `hash` improved (mean −0.07 and −0.14 bpb at D = 5) and stay far behind the distance-aware methods.
+- Python and `ctc` hindsight agree to 2.3e-8 bits on all 6,350 grouping rows, and within k-means the rank correlation stays at or above +0.99.
+- **The one that did not hold.** The brief expected the pre-pass to land "well under" `none-frozen`. It improved by 0.15 bpb, to 2.105, but stays 0.021 *above* 2.084. This is not a bug in `merge_from` or `escape`. A scratch decomposition on the reference model (paper1, progc and paper2 at D = 5, not a results row) shows pooled and frozen agreeing on a context's first visit after the split (pooled is 0.007–0.032 bits per byte *better*) and the whole loss on later visits (0.03–0.07 bits per byte worse): a pooled context can no longer adapt to its own suffix statistics. At the split a member with identical N predicts exactly what it predicted alone, so there is no mechanism that puts the pre-pass well under `none-frozen`.
+
+**Real files.** `ctc check` at commit `2de940178142` on the grid's own group files passes the round trip and both size checks: kennedy.xls at `agglomerative/hindsight L=1` gives 245,436 bytes against 252,563 for `none`; book1 at the k-means/EMD control 226,899 against 228,244; paper2 with the pre-pass 25,190 against 25,073.
+
+**What's stale.** `results/m2_calibration*.csv` is unaffected by construction and was not rerun: `--apply-at-start` builds groups from empty tables, where e_g = u_g. It therefore measures a merge under the stock blend, not one built at the split under the amended blend; the α decision also rests on the grid, which is current.
 
 ### M3: the D = 5 grid (2026-11-08, stock Witten–Bell)
 
@@ -197,6 +319,7 @@ Mean `heldout_bpb` over the 24 distinct files, a sanity check rather than an exp
 
 ## AI-use log
 
+- **2026-11-09.** Claude Code (Claude Opus 5.5), one agent, no subagents. Implemented `docs/handoff-2026-11-09.md`: the escape count (`Table::escape`), the memory charge and format v3 (`c611870`); `group:FILE+partial` (`29cd711`); `min_count` in the clustering, `make_groups`, the grid and the plots, and α = 1/256 as the default (`c776ea2`); the CLAUDE.md, `ctc/CLAUDE.md` and `harness/CLAUDE.md` updates (`2de9401`). Added the new tests in `ctc/tests/` and `harness/tests/`. Added the escape count and `partial` to `harness/reference_model.py` from the spec's formula, but having read the Rust, so for those two the independent check is the hand-worked exact fractions rather than separate authorship. Ran the three grids and plots, checked them against the brief's §6, and wrote the M3 rerun section above. Also read the data-viz guidance for the small plot change.
 - **2026-11-08, evening.** GitHub Copilot in VS Code (Claude), one agent, no subagents. Reviewed the M2 commits (`deef07c`–`bf61a01`) against CLAUDE.md and the papers, checking the merge-cost algebra, the tree-metric EMD closed form, the KL k-means and agglomeration arguments by hand, and cross-process determinism under two `PYTHONHASHSEED`s; fixed the two small issues found (`9ea23de`). Wrote `harness/grid.py`, `harness/plot.py`, `harness/tests/test_grid.py` and the four configs; ran the D = 5 grid and plots; reproduced the kennedy.xls result from scratch; wrote the M3 results, RQ summary, decisions and open questions above.
 - **2026-11-08.** Claude Code (Claude Opus 5.5), one agent, no subagents. Built M2: `ctc/src/memory.rs`, the top-order modes in `model.rs`, `reduce.rs` (every baseline, `group:FILE`, `+grow`, hindsight loss), `eval` and the v2 file format; `harness/distances.py`, `clustering.py`, `make_groups.py`, `calibrate.py`; the reduction support in `reference_model.py`; the new Rust and Python tests; and this log's entries. Read Brown et al. 2015, Johanson et al. 2013, Ganzfried & Sandholm 2014, Bartlett et al. 2010 and Dhillon et al. 2003 before implementing. Updated the CLI list in `CLAUDE.md` and the `README.md` and per-directory notes.
 - **2026-11-02, evening.** Claude Code (Claude Opus 5.5), one agent, no subagents. Wrote the root `README.md` (project summary, repository outline, quick start; every command in it was run first), plus agent notes in `ctc/CLAUDE.md`, `harness/CLAUDE.md`, `results/CLAUDE.md` and `docs/CLAUDE.md`, and this log entry. No code changed.

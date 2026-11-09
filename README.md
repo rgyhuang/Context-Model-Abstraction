@@ -14,7 +14,7 @@ The compressor is a test bed for abstraction methods, not a competitor to PPMd o
 
 ## Status
 
-Milestones M1 and M2 are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, and the Python distances and clustering. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M3 is next: the grid on Calgary and Canterbury and the memory-versus-compression plots. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
+Milestones M1, M2 and M3 (P0) are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, the Python distances and clustering, and the grid and plots on Calgary and Canterbury at D = 5 and D = 4. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M4 is next: the memory-constant sensitivity plots, an L sweep and the finalists on enwik. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Repository layout
 
@@ -42,13 +42,15 @@ harness/             Python side: corpus list, file loaders, reference model, ex
   distances.py       EMD (byte order, class tree), OCHS-style L2, merge costs, L1, L2
   clustering.py      Lossless pre-pass, k-means, agglomerative, pairwise, bucketing
   make_groups.py     Command line: counts TSV in, group file out
+  grid.py            TOML config in, results/NAME.csv out
+  plot.py            Plots and rank correlations from a grid CSV
   calibrate.py       Checks the adaptive merge cost against the real model
   m1_check.py        Produces results/m1_check.csv
   tests/             pytest suite (loaders, distances, clustering, reference model vs. ctc)
 scripts/
   get_data.sh        Downloads and verifies the corpora into data/
   data_manifest.sha256  SHA-256 of every corpus file
-configs/             Grid configurations (from M3)
+configs/             Grid configurations
 data/                Corpora, downloaded by scripts/get_data.sh (not committed)
 results/             Result CSVs and plots, each produced by a committed script
 docs/
@@ -89,6 +91,11 @@ $C check data/calgary/paper1 --order 4 --json   # round trip plus size checks, i
 .venv/bin/python -m harness.make_groups paper1.tsv paper1.groups.tsv \
     --clustering kmeans --distance emd_tree --k 500 --seed 0
 $C eval data/calgary/paper1 --order 5 --split 0.5 --reduce group:paper1.groups.tsv --json
+
+# The control: drop contexts seen fewer than 3 times, group the survivors
+.venv/bin/python -m harness.make_groups paper1.tsv paper1.m3.tsv \
+    --clustering kmeans --distance emd_tree --k 500 --seed 0 --min-count 3
+$C eval data/calgary/paper1 --order 5 --split 0.5 --reduce group:paper1.m3.tsv+partial --json
 ```
 
 Regenerate the M1 results table, which refuses to run on uncommitted code:
@@ -99,7 +106,7 @@ Regenerate the M1 results table, which refuses to run on uncommitted code:
 
 ## How it fits together
 
-- **One model for every experiment.** The model is Witten–Bell blending over orders 0..D on a uniform base, with no exclusions. The coder's 2^-16 probability floor is part of the model. Every method changes only which order-D statistics are kept. D = 5 is the primary order and D = 4 the secondary one, both fixed before any grouping result.
+- **One model for every experiment.** The model is Witten–Bell blending over orders 0..D on a uniform base, with no exclusions. A table shared by several contexts blends with an escape count (the sum of its members' distinct symbols) in place of its own distinct symbols, and costs 4 more bytes. The coder's 2^-16 probability floor is part of the model. Every method changes only which order-D statistics are kept. D = 5 is the primary order and D = 4 the secondary one, both fixed before any grouping result.
 - **Offline protocol.** Each file is split at 50%. Any reduced structure is built from the prefix counts only, and the headline metric `heldout_bpb` is the cost of the suffix in bits per byte.
 - **Division of labour.** `ctc` computes every reported number. The Python harness produces groupings from `ctc counts` output, passes them back to `ctc` as group files, and runs the grids.
 - **Checks on every result.**

@@ -10,6 +10,8 @@ Every file here was produced by a committed script on a clean tree, and it recor
 | `m2_calibration.csv` | `.venv/bin/python -m harness.calibrate` | Per-pair comparison at commit `73ee2b531ff1`: the adaptive merge cost (α = 1/2, 1/16, 1/256) and hindsight cost against the exact Witten–Bell change in prefix bits, for 3 files × D ∈ {4, 5} × 2 strata |
 | `m2_calibration_summary.csv` | same script | Spearman correlation and sign agreement per stratum, file, order and cost |
 | `m1_enwik7_check.txt` | `/usr/bin/time -l ctc/target/release/ctc check data/enwik8/enwik7 --order 5 --json` | Timing and peak memory for enwik7, at commit `15ab783cf691`. That commit predates the floored model, so the bit counts are stale. The timing still holds |
+| `m3_d5.csv`, `m3_d4.csv`, `m3_d5_dist.csv` | `.venv/bin/python -m harness.grid configs/NAME.toml` | The M3 grids with the escape-count blend and the `+partial` control, at commit `2de940178142` (4,250, 4,225 and 600 rows) |
+| `m3_d5_wb.csv`, `m3_d4_wb.csv` | the same, at commit `af0e620e` | The first M3 grids, with stock Witten–Bell in shared tables. Kept for the before/after; stale for grouping, `random:` and `hash:` rows |
 
 From M3, the grid writes `results/NAME.csv` for `configs/NAME.toml`, and `harness.plot` writes its plots next to it. The grid's columns, including the `mem_*` memory-model constants, are listed under "Evaluation protocol" in the root CLAUDE.md.
 
