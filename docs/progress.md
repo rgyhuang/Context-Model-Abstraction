@@ -96,9 +96,11 @@ The three questions from the morning session were answered by Roy as follows and
 
 ## Results so far
 
-### M3: the D = 5 grid (2026-11-08)
+### M3: the D = 5 grid (2026-11-08, stock Witten–Bell)
 
-From [`results/m3_d5.csv`](../results/m3_d5.csv) (3,625 rows, commit `af0e620e`), aggregated in [`results/plots/m3_d5_agg.csv`](../results/plots/m3_d5_agg.csv); plots: [text](../results/plots/m3_d5_memory_text.png), [binary](../results/plots/m3_d5_memory_binary.png), the same [above the floor on a log axis](../results/plots/m3_d5_top_memory_text.png), [per file](../results/plots/m3_d5_files.png), and hindsight vs heldout for [text](../results/plots/m3_d5_hindsight_text.png) and [binary](../results/plots/m3_d5_hindsight_binary.png). All numbers: D = 5, split 0.5, memory and bits summed over the kind's distinct files; `heldout_bpb` = total suffix bits / total suffix bytes. Memory in MB of the modeled layout; the floor (orders 0..4) is 11.69 MB on text and 11.40 MB on binary.
+These are the stock-Witten–Bell results (u_g in a shared table), kept for the before/after; they predate the escape-count amendment and are stale for grouping, `random:` and `hash:` rows.
+
+From [`results/m3_d5_wb.csv`](../results/m3_d5_wb.csv) (3,625 rows, commit `af0e620e`), aggregated in [`results/plots/m3_d5_wb_agg.csv`](../results/plots/m3_d5_wb_agg.csv); plots: [text](../results/plots/m3_d5_wb_memory_text.png), [binary](../results/plots/m3_d5_wb_memory_binary.png), the same [above the floor on a log axis](../results/plots/m3_d5_wb_top_memory_text.png), [per file](../results/plots/m3_d5_wb_files.png), and hindsight vs heldout for [text](../results/plots/m3_d5_wb_hindsight_text.png) and [binary](../results/plots/m3_d5_wb_hindsight_binary.png). All numbers: D = 5, split 0.5, memory and bits summed over the kind's distinct files; `heldout_bpb` = total suffix bits / total suffix bytes. Memory in MB of the modeled layout; the floor (orders 0..4) is 11.69 MB on text and 11.40 MB on binary.
 
 **Text, 18 files.** Each method at its best point (and the memory it needs there):
 
@@ -149,9 +151,11 @@ From [`results/m3_d5.csv`](../results/m3_d5.csv) (3,625 rows, commit `af0e620e`)
 
 **Other checks.** At L ≥ 1, every method with k below the number of buckets returns one table per bucket (28k on text at L = 1); the binary table shows all L = 1 methods at an identical 2.270 for k ≤ n_distinct/16. That configuration is CLAUDE.md's "depth:D−1 with the order-D level kept as an alias" and is 0.4 bpb worse than real `depth:4`, as predicted (the blend counts the parent twice). `hash` is 0.3 bpb worse than `random` at the same table count because it has no membership test, so suffix contexts pollute the slots.
 
-### M3: the D = 4 grid (2026-11-08)
+### M3: the D = 4 grid (2026-11-08, stock Witten–Bell)
 
-From [`results/m3_d4.csv`](../results/m3_d4.csv) (3,600 rows, commit `af0e620e`), aggregated in [`m3_d4_agg.csv`](../results/plots/m3_d4_agg.csv); plots [text](../results/plots/m3_d4_memory_text.png), [binary](../results/plots/m3_d4_memory_binary.png), [per file](../results/plots/m3_d4_files.png), [hindsight](../results/plots/m3_d4_hindsight_text.png). The floor (orders 0..3) is 4.28 MB on text and 5.09 MB on binary.
+These are the stock-Witten–Bell results (u_g in a shared table), kept for the before/after; they predate the escape-count amendment and are stale for grouping, `random:` and `hash:` rows.
+
+From [`results/m3_d4_wb.csv`](../results/m3_d4_wb.csv) (3,600 rows, commit `af0e620e`), aggregated in [`m3_d4_wb_agg.csv`](../results/plots/m3_d4_wb_agg.csv); plots [text](../results/plots/m3_d4_wb_memory_text.png), [binary](../results/plots/m3_d4_wb_memory_binary.png), [per file](../results/plots/m3_d4_wb_files.png), [hindsight](../results/plots/m3_d4_wb_hindsight_text.png). The floor (orders 0..3) is 4.28 MB on text and 5.09 MB on binary.
 
 At D = 4 the order-4 level carries real information (`none` 2.078 vs `depth:3` 2.265 on text), so RQ1 has its intended trade-off, and the ranking changes in one way: **grouping now beats the floor point.** k-means with class-tree EMD at L = 1 reaches 2.192 at 5.9 MB and agglomerative/hindsight at L = 1 2.197, against `depth:3` at 2.265 (4.28 MB); the pre-pass alone is 2.208 at 6.5 MB. Pruning still wins at equal memory, by about 0.1 bpb instead of 0.15–0.2: `prune-greedy` runs from 2.19 at 4.46 MB to 2.09 at 7.4 MB, and `prune-count` from 2.18 to 2.11, so at the 5.9 MB where grouping is best, pruning is at about 2.10. Same picture otherwise: EMD < KL ≪ OCHS; agglomerative at L = 1 ≈ k-means at L = 1; α = 1/256 beats α = 1/2 (2.240 vs 2.371); `random` and `hash` far behind; the adaptive no-gain stop with `+grow` (2.266) does not approach `none` (RQ3: no). On binary `prune-greedy` (1.853) edges agglomerative/hindsight L = 1 (1.857); kennedy.xls again favours grouping, 1.891 vs 2.014 for `none`, the same 6% as at D = 5. Hindsight vs heldout: ρ = +0.95 on text across all points, and pruning's sign is now positive (+1.00), as expected when the dropped level is informative; the pre-pass offset remains (+0.11 bpb at hindsight 0).
 
