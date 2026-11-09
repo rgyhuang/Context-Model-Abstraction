@@ -1,0 +1,60 @@
+# Smoke test of the grid runner on two small files; not a results config.
+name = "smoke"
+files = ["progc", "obj1"]
+orders = [5]
+split = 0.5
+seeds = [0, 1]
+fractions = [0.25, 0.0625]
+
+[[baseline]]
+method = "none"
+[[baseline]]
+method = "none-frozen"
+[[baseline]]
+method = "depth"
+values = [4, 2]
+[[baseline]]
+method = "prune-count"
+values = [2]
+[[baseline]]
+method = "prune-greedy"
+[[baseline]]
+method = "hash"
+[[baseline]]
+method = "random"
+
+[[grouping]]
+clustering = "lossless"
+[[grouping]]
+clustering = "lossless"
+grow = true
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 0
+[[grouping]]
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = [0.5, 0.00390625]
+bucket_L = 0
+k = 0
+[[grouping]]
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = 0.00390625
+bucket_L = 0
+k = 0
+grow = true
+[[grouping]]
+clustering = "kmeans"
+distance = "kl"
+bucket_L = 1
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_tree"
+bucket_L = 1
+[[grouping]]
+clustering = "pairwise"
+distance = "adaptive"
+bucket_L = 2
+seeds = [0]

@@ -14,3 +14,5 @@ __pycache__/
 *.out
 *.synctex.gz
 .DS_Store
+# grid work files (counts and group files; reproducible from the CSVs)
+work/

@@ -1,0 +1,78 @@
+# M3 main grid, D = 5 (primary order; CLAUDE.md, Evaluation protocol).
+# All 25 Calgary + Canterbury files. Baseline sizes are fractions of n_ctx
+# (order-5 contexts at the split); grouping sizes are fractions of n_distinct
+# (points left after the lossless pre-pass). Seed-dependent methods run 3 seeds.
+name = "m3_d5"
+files = "corpus"
+orders = [5]
+split = 0.5
+seeds = [0, 1, 2]
+fractions = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625]
+
+# ---- baselines ----
+[[baseline]]
+method = "none"
+[[baseline]]
+method = "none-frozen"
+[[baseline]]
+method = "depth"
+values = [0, 1, 2, 3, 4]
+[[baseline]]
+method = "prune-count"
+values = [2, 3, 4, 6, 10, 20]
+[[baseline]]
+method = "prune-greedy"          # fractions = kept contexts / n_ctx
+[[baseline]]
+method = "hash"                  # fractions = K / n_ctx
+[[baseline]]
+method = "random"                # fractions = k / n_ctx; the RQ2 control
+
+# ---- the lossless pre-pass alone (GameShrink analog), frozen and +grow ----
+[[grouping]]
+clustering = "lossless"
+[[grouping]]
+clustering = "lossless"
+grow = true
+
+# ---- merge cost in bits (Kroer & Sandholm's bound-minimizing distance) ----
+[[grouping]]                     # agglomerative IB, one run yields every k
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 0
+[[grouping]]                     # same recall as the k-means runs below
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+[[grouping]]                     # Forchhammer & Wu's adaptive criterion; every k plus the no-gain stop
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = [0.5, 0.00390625]        # KT, and 1/256 (calibration: see docs/progress.md)
+bucket_L = 0
+[[grouping]]                     # RQ3: no-gain stop with new contexts added as in `none`
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = [0.5, 0.00390625]
+bucket_L = 0
+k = 0
+grow = true
+
+# ---- k-means++ (Johanson et al.; Ganzfried & Sandholm), bucketed at L = 1 ----
+[[grouping]]                     # KL k-means = hindsight loss (Dhillon et al. 2003)
+clustering = "kmeans"
+distance = "kl"
+bucket_L = 1
+[[grouping]]                     # distribution-aware EMD on the class tree
+clustering = "kmeans"
+distance = "emd_tree"
+bucket_L = 1
+[[grouping]]                     # OCHS-style class mass + L2
+clustering = "kmeans"
+distance = "ochs_l2"
+bucket_L = 1
+
+# ---- Brown, Ganzfried & Sandholm 2015, Algorithm 3, for the centroid-free adaptive cost ----
+[[grouping]]
+clustering = "pairwise"
+distance = "adaptive"
+alpha = 0.00390625
+bucket_L = 2

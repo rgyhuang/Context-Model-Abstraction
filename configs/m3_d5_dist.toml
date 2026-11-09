@@ -1,0 +1,25 @@
+# M3 follow-up, D = 5: the remaining feature distances for k-means (RQ2),
+# one seed each. These cost 1-2 minutes per point on the largest text files.
+name = "m3_d5_dist"
+files = "corpus"
+orders = [5]
+split = 0.5
+seeds = [0]
+fractions = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625]
+
+[[grouping]]                     # distribution-aware EMD in byte order (1-D closed form)
+clustering = "kmeans"
+distance = "emd_byte"
+bucket_L = 1
+[[grouping]]
+clustering = "kmeans"
+distance = "l1"
+bucket_L = 1
+[[grouping]]
+clustering = "kmeans"
+distance = "l2"
+bucket_L = 1
+[[grouping]]                     # pairwise clustering with EMD, for the distance x clustering cross
+clustering = "pairwise"
+distance = "emd_tree"
+bucket_L = 2
