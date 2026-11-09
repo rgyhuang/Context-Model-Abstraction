@@ -1,8 +1,10 @@
 """Clustering: objectives, determinism, bucketing, agreement with ctc."""
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +13,7 @@ import scipy.sparse as sp
 
 from harness import clustering as c
 from harness.clustering import GroupingConfig, group_contexts, hindsight_loss
-from harness.counts import load_counts, write_groups
+from harness.counts import load_counts, write_counts, write_groups
 from harness.distances import FEATURE_DISTANCES, MergeCost
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -288,6 +290,39 @@ def test_same_seed_gives_identical_group_files(tmp_path):
         write_groups(a, contexts, group_contexts(contexts, m, cfg))
         write_groups(b, contexts, group_contexts(contexts, m, cfg))
         assert a.read_bytes() == b.read_bytes(), cfg
+
+
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        ("kmeans", "emd_tree", 12, 1),
+        ("agglomerative", "hindsight", 12, 1),
+        ("agglomerative", "adaptive", 0, 0),
+        ("pairwise", "adaptive", 12, 2),
+    ],
+    ids=lambda r: f"{r[0]}-{r[1]}-k{r[2]}-L{r[3]}",
+)
+def test_group_files_identical_across_processes(tmp_path, recipe):
+    """Python randomizes the hash of bytes/str per process (CLAUDE.md, Gotchas):
+    the same recipe under two PYTHONHASHSEEDs must write the same file."""
+    clustering, distance, k, L = recipe
+    m = random_matrix(13, n=150, alphabet=40)
+    contexts = contexts_of(150)
+    counts_tsv = tmp_path / "counts.tsv"
+    write_counts(counts_tsv, contexts, m)
+    outs = []
+    for hashseed in ("1", "2"):
+        out = tmp_path / f"groups_{hashseed}.tsv"
+        env = {**os.environ, "PYTHONHASHSEED": hashseed}
+        subprocess.run(
+            [sys.executable, "-m", "harness.make_groups", str(counts_tsv), str(out),
+             "--clustering", clustering, "--distance", distance, "--k", str(k),
+             "--bucket-l", str(L), "--seed", "0"],
+            cwd=ROOT, env=env, check=True, capture_output=True, timeout=300,
+        )
+        outs.append(out.read_bytes())
+    assert outs[0] == outs[1]
+    assert outs[0].count(b"\n") == 150
 
 
 def test_unknown_or_invalid_recipes_are_refused():

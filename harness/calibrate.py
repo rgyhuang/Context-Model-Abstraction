@@ -120,7 +120,8 @@ def run_file(f, order: int, tmp: Path) -> tuple[list[dict], str]:
     A = c.counts.toarray()
     strata = []
     for si, (name, (min_count, distinct)) in enumerate(sorted(STRATA.items())):
-        rng = np.random.default_rng([SEED, order, len(f.name), si])
+        # Seed from the file name's bytes: several corpus files share a name length.
+        rng = np.random.default_rng([SEED, order, si, *f.name.encode()])
         strata += [(name, p) for p in sample_pairs(A, N_PAIRS, rng, min_count, distinct)]
     costs = {a: MergeCost("adaptive", a) for a in ALPHAS}
     hindsight = MergeCost("hindsight")
