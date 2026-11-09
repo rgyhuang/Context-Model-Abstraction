@@ -9,6 +9,8 @@
 //!   plus one table per group. In poker terms this is the bucket lookup table
 //!   of an abstraction: one bucket id per information set.
 //! - `hash:K`: K tables and nothing per context. A pruned context: 0.
+//! - A shared table (group, `random:` group or `hash:` slot) costs
+//!   `shared_table_extra` more, for its escape counter e_g.
 
 use crate::model::{Model, TopLayout};
 
@@ -21,6 +23,8 @@ pub struct MemoryModel {
     /// Space factor of the static map (1.0 = information-theoretic size,
     /// about 1.23 for a classic Bloomier filter).
     pub map_factor: f64,
+    /// Extra bytes per shared table, for its escape counter.
+    pub shared_table_extra: u64,
 }
 
 impl Default for MemoryModel {
@@ -31,6 +35,7 @@ impl Default for MemoryModel {
             table_per_sym: 4,
             group_check_bits: 8,
             map_factor: 1.0,
+            shared_table_extra: 4,
         }
     }
 }
@@ -90,11 +95,12 @@ impl MemoryModel {
                     let bits_each = self.group_check_bits + ceil_log2(n_groups);
                     let map_bits = n_mapped as f64 * bits_each as f64 * self.map_factor;
                     r.top_ctx_bytes = (map_bits / 8.0).ceil() as u64 + grown_ctx * self.ctx_bytes;
-                    r.top_table_bytes =
-                        self.tables(n_groups, group_syms) + self.tables(grown_ctx, grown_syms);
+                    r.top_table_bytes = self.tables(n_groups, group_syms)
+                        + n_groups * self.shared_table_extra
+                        + self.tables(grown_ctx, grown_syms);
                 }
                 TopLayout::Hashed { k, n_syms, .. } => {
-                    r.top_table_bytes = self.tables(k, n_syms);
+                    r.top_table_bytes = self.tables(k, n_syms) + k * self.shared_table_extra;
                 }
             }
         }
@@ -145,7 +151,8 @@ mod tests {
     }
 
     /// The same model after grouping both order-1 contexts into one table:
-    /// the map costs 2 * (8 + 0) bits = 2 bytes; the group table holds {a, b}.
+    /// the map costs 2 * (8 + 0) bits = 2 bytes; the group table holds {a, b}
+    /// and has the 4-byte escape counter of a shared table.
     #[test]
     fn grouped_by_hand() {
         let mut m = Model::new(1);
@@ -156,7 +163,7 @@ mod tests {
         m.group_top(&[(b'a' as u64, 0), (b'b' as u64, 0)], 1, false);
         let r = MemoryModel::default().report(&m, 1);
         assert_eq!(r.top_ctx_bytes, 2);
-        assert_eq!(r.top_table_bytes, 4 + 8);
+        assert_eq!(r.top_table_bytes, 4 + 8 + 4);
         // The 1.23x map factor rounds up to whole bytes.
         let mm = MemoryModel {
             map_factor: 1.23,
@@ -176,7 +183,8 @@ mod tests {
         m.hash_top(1000);
         let r = MemoryModel::default().report(&m, 1);
         assert_eq!(r.top_ctx_bytes, 0);
-        // Two used slots with one symbol each (no collision at K = 1000).
-        assert_eq!(r.top_table_bytes, 1000 * 4 + 2 * 4);
+        // Two used slots with one symbol each (no collision at K = 1000), and
+        // the escape counter of each of the K shared slots.
+        assert_eq!(r.top_table_bytes, 1000 * 4 + 2 * 4 + 1000 * 4);
     }
 }

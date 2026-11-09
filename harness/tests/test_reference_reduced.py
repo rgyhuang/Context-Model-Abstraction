@@ -149,6 +149,50 @@ def test_grouped_context_matches_ctc_on_the_hand_worked_case(ctc, tmp_path):
     assert got["suffix_bits"] == pytest.approx(math.fsum(bits[6:]), rel=1e-12)
 
 
+ESCAPE_DATA = b"xabyabxacyad"
+ESCAPE_GROUPS = {b"xa": 0, b"ya": 0, b"ab": 1, b"by": 2}
+
+
+def test_shared_table_blends_with_the_escape_count():
+    """Hand-worked exact probabilities, D = 2, split after "xabyab".
+
+    The prefix has order-2 contexts xa -> b, ab -> y, by -> a, ya -> b. Group
+    "xa" and "ya", each seen once with the same next byte: n_g = {b:2}, N_g = 2,
+    but e_g = u_xa + u_ya = 2 where the plain u_g would be 1.
+
+    At t=8 (byte c, context "xa"): order 0 has seen x,a,b,y,a,b,x,a, so
+    {x:2, a:3, b:2, y:1}, N=8, u=4; order 1 "a" has {b:2}, N=2, u=1.
+      p0(c) = (0 + 4/256) / (8 + 4)
+      p1(c) = (0 + 1 * p0(c)) / (2 + 1)
+      p2(c) = (0 + 2 * p1(c)) / (2 + 2), the parent's weight 1/2 as when alone.
+    c is new to the group, so n_g = {b:2, c:1}, N_g = 3, e_g = 3.
+
+    At t=11 (byte d, context "ya"): order 0 has {x:2, a:4, b:2, y:2, c:1},
+    N=11, u=5; order 1 "a" has {b:2, c:1}, N=3, u=2.
+      p0(d) = (0 + 5/256) / (11 + 5)
+      p1(d) = (0 + 2 * p0(d)) / (3 + 2)
+      p2(d) = (0 + 3 * p1(d)) / (3 + 3)
+    """
+    bits = ref.code_lengths_reduced(ESCAPE_DATA, 2, 6, ref.grouped(ESCAPE_GROUPS))
+
+    p0 = Fraction(4, 256) / 12
+    p1 = p0 / 3
+    assert bits[8] == pytest.approx(-math.log2(ref.floored(2 * p1 / 4, exact=True)), abs=1e-12)
+
+    p0 = Fraction(5, 256) / 16
+    p1 = 2 * p0 / 5
+    assert bits[11] == pytest.approx(-math.log2(ref.floored(3 * p1 / 6, exact=True)), abs=1e-12)
+
+
+def test_escape_count_matches_ctc_on_the_hand_worked_case(ctc, tmp_path):
+    f = tmp_path / "escape.bin"
+    f.write_bytes(ESCAPE_DATA)
+    path = tmp_path / "escape.tsv"
+    contexts = sorted(ESCAPE_GROUPS)
+    write_groups(path, contexts, [ESCAPE_GROUPS[c] for c in contexts])
+    compare(ESCAPE_DATA, ctc(f, 2, f"group:{path}"), 2, ref.grouped(ESCAPE_GROUPS))
+
+
 def test_pair_merged_from_the_start_matches_the_reference(ctc, tmp_path):
     """The calibration's measurement: ctc eval --apply-at-start on a pair."""
     data = TEXT

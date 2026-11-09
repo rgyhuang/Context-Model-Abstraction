@@ -226,6 +226,7 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
         .int("mem_table_base", memory.table_base)
         .int("mem_table_per_sym", memory.table_per_sym)
         .int("mem_group_bits", memory.group_check_bits)
+        .int("mem_shared_extra", memory.shared_table_extra)
         .num("mem_map_factor", Some(memory.map_factor))
         .bool("apply_at_start", options.apply_at_start)
         .int("effective_order", r.effective_order as u64)

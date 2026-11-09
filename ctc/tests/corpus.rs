@@ -4,7 +4,7 @@
 mod common;
 use common::{roundtrip, roundtrip_with};
 use ctc::counts::prefix_snapshot;
-use ctc::eval::split_pos;
+use ctc::eval::{evaluate, split_pos};
 use ctc::model::key_bytes;
 use ctc::reduce::{ReduceSpec, Reducer};
 use std::fmt::Write as _;
@@ -72,6 +72,32 @@ fn roundtrip_reductions(name: &str, data: &[u8]) {
         )
         .unwrap();
         roundtrip_with(name, data, 5, split, &r, true);
+    }
+}
+
+/// The escape-count amendment must leave every unshared table alone: these
+/// are `heldout_bpb` values from results/m1_check.csv (commit f0b22e8, D = 5,
+/// split 0.5), produced before the amendment.
+#[test]
+fn unshared_specs_are_unchanged_by_the_escape_count() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let cases = [
+        ("calgary/paper1", "none", 2.209719043429643),
+        ("calgary/paper1", "depth:3", 2.29593046586992),
+        ("calgary/geo", "none", 4.946544336925405),
+        ("calgary/geo", "depth:3", 4.757692279967991),
+    ];
+    for (file, spec, want) in cases {
+        let data = std::fs::read(root.join(file)).unwrap();
+        let r = Reducer::new(spec.parse().unwrap(), 0).unwrap();
+        let got = evaluate(&data, 5, split_pos(data.len(), 0.5), &r)
+            .unwrap()
+            .heldout_bpb()
+            .unwrap();
+        assert!(
+            (got - want).abs() <= 1e-12,
+            "{file} {spec}: {got} vs {want}"
+        );
     }
 }
 

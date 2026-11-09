@@ -13,7 +13,9 @@ use crate::reduce::{ReduceSpec, Reducer};
 use std::path::Path;
 
 const MAGIC: &[u8; 3] = b"CTC";
-const VERSION: u8 = 2;
+/// Bump on any incompatible change. Version 3: shared tables blend with an
+/// escape count, so a version 2 file would decode to garbage.
+const VERSION: u8 = 3;
 
 /// Slack allowed between the real size and a code length: 1% + 16 bytes.
 pub const SIZE_TOL_REL: f64 = 0.01;
@@ -199,8 +201,16 @@ mod tests {
         assert!(decompress(b"", None).is_err());
         assert!(decompress(b"XYZ\x02\x05\x00\x00", None).is_err());
         assert!(decompress(b"CTC\x09\x05\x00\x00", None).is_err());
-        assert!(decompress(b"CTC\x02\x05\x40\x00", None).is_err());
+        assert!(decompress(b"CTC\x03\x05\x3f\x00", None).is_err());
         // A group file is side information the decoder must be given.
-        assert!(decompress(b"CTC\x02\x05\x07\x00\x00\x00\x00\x00\x00", None).is_err());
+        assert!(decompress(b"CTC\x03\x05\x07\x00\x00\x00\x00\x00\x00", None).is_err());
+    }
+
+    #[test]
+    fn refuses_a_version_2_file() {
+        // Otherwise-valid `none` header for an empty input, in the old version.
+        let e = decompress(b"CTC\x02\x05\x00\x00", None).err().unwrap();
+        assert!(e.contains("version 2"), "{e}");
+        assert!(decompress(b"CTC\x03\x05\x00\x00", None).is_ok());
     }
 }

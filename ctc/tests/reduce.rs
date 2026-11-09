@@ -7,9 +7,9 @@ use ctc::codec::compress;
 use ctc::counts::prefix_snapshot;
 use ctc::eval::{evaluate, evaluate_with, EvalOptions, EvalResult};
 use ctc::memory::{ceil_log2, MemoryModel};
-use ctc::model::key_bytes;
+use ctc::model::{bytes_key, key_bytes, Model};
 use ctc::reduce::{ReduceSpec, Reducer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -87,6 +87,61 @@ fn identity_group_reproduces_none_frozen() {
         "{}",
         g.hindsight_loss_bits
     );
+}
+
+fn feed(m: &mut Model, bytes: &[u8]) {
+    for &x in bytes {
+        m.prepare();
+        m.update(x);
+    }
+}
+
+/// CLAUDE.md, Model: M once-seen contexts followed by the same byte, pooled.
+/// With e_g = M = N_g the parent's weight is 1/2 for every member, as it was
+/// when each stood alone; Witten-Bell's u_g = 1 would give it 1/(M + 1).
+#[test]
+fn pooling_once_seen_contexts_keeps_the_parents_weight() {
+    let prefix = b"xabyabzab";
+    let members: Vec<(u64, u32)> = [b"xa", b"ya", b"za"]
+        .iter()
+        .map(|c| (bytes_key(*c), 0))
+        .collect();
+    let mut m = Model::new(2);
+    feed(&mut m, prefix);
+    m.group_top(&members, 1, false);
+    assert_eq!(m.group_tables()[0].total, 3);
+    assert_eq!(m.group_tables()[0].syms.len(), 1);
+    assert_eq!(m.group_tables()[0].escape, 3);
+
+    // The orders below the shared table run identically without it.
+    let mut parent = Model::new(1);
+    feed(&mut parent, prefix);
+    feed(&mut m, b"xa");
+    feed(&mut parent, b"xa");
+
+    // Context "xa": n_g = {b: 3}, N_g = 3, e_g = 3.
+    m.prepare();
+    parent.prepare();
+    let blend = |n: f64, big_n: f64, e: f64, p: f64| (n + e * p) / (big_n + e);
+    for (x, n) in [(b'b', 3.0), (b'a', 0.0), (b'q', 0.0)] {
+        same_bits(m.prob(x), blend(n, 3.0, 3.0, parent.prob(x)), "before");
+        assert!((m.prob(x) - (n / 6.0 + parent.prob(x) / 2.0)).abs() < 1e-15);
+    }
+    // A symbol new to the group raises the escape count by one...
+    m.update(b'c');
+    parent.update(b'c');
+    assert_eq!(m.group_tables()[0].escape, 4);
+    // ...and one it already holds does not.
+    feed(&mut m, b"ya");
+    feed(&mut parent, b"ya");
+    m.prepare();
+    parent.prepare();
+    for (x, n) in [(b'b', 3.0), (b'c', 1.0), (b'q', 0.0)] {
+        same_bits(m.prob(x), blend(n, 4.0, 4.0, parent.prob(x)), "after");
+    }
+    m.update(b'b');
+    assert_eq!(m.group_tables()[0].escape, 4);
+    assert_eq!(m.group_tables()[0].total, 5);
 }
 
 #[test]
@@ -293,6 +348,24 @@ fn group_memory_matches_the_memory_model() {
     let bits = r.n_ctx * (8 + ceil_log2(5));
     assert_eq!(r.memory.top_ctx_bytes, bits.div_ceil(8));
     assert_eq!(r.n_groups, 5);
+
+    // Tables by brute force: 4 + 4 (escape counter) + 4 per distinct symbol,
+    // over the whole file, because frozen group tables keep gaining symbols.
+    let snap = prefix_snapshot(&data, ORDER, split(&data));
+    let group_of: BTreeMap<u64, usize> = snap
+        .iter()
+        .enumerate()
+        .map(|(i, (key, _))| (*key, i % 5))
+        .collect();
+    let mut syms = vec![BTreeSet::new(); 5];
+    for t in ORDER..data.len() {
+        if let Some(&g) = group_of.get(&bytes_key(&data[t - ORDER..t])) {
+            syms[g].insert(data[t]);
+        }
+    }
+    let per_sym: usize = syms.iter().map(BTreeSet::len).sum();
+    assert_eq!(r.memory.top_table_bytes, 5 * (4 + 4) + 4 * per_sym as u64);
+
     // Larger than `hash:5`'s context cost of zero, smaller than unbounded.
     assert!(r.memory.total_bytes < run(&data, "none-frozen").memory.total_bytes);
     assert_eq!(

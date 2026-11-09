@@ -20,6 +20,11 @@ The model, with D = ``order``:
 
   A context that does not exist yet (t < d) is skipped, which is the same as
   N_s = 0.
+* A table shared by several order-D contexts (a group) blends with an escape
+  count e_g in place of u: p_s(x) = (n_g(x) + e_g * p_s'(x)) / (N_g + e_g).
+  e_g starts at the sum over the group's members of u_s in the prefix and
+  grows by one whenever the group table gains a symbol after the split. For an
+  unshared table e_g = u_s, so the formula above is unchanged.
 * The model's prediction is the blend p at order min(D, t) with the coder's
   floor folded in: p'(x) = (1 - 2^-8) * p(x) + 2^-16. It is the coder's
   quantizer (one of 2^16 units for every byte, the rest in proportion to p)
@@ -114,15 +119,18 @@ def distribution(data, t, order, exact=False):
 
 
 class _Table:
-    """Next-byte counts of one context, with its total kept alongside."""
+    """Next-byte counts of one context, with its total and escape count."""
 
-    __slots__ = ("counts", "total")
+    __slots__ = ("counts", "total", "escape")
 
     def __init__(self):
         self.counts = {}
         self.total = 0
+        self.escape = 0  # how many times a symbol was novel here
 
     def add(self, x):
+        if x not in self.counts:
+            self.escape += 1
         self.counts[x] = self.counts.get(x, 0) + 1
         self.total += 1
 
@@ -164,7 +172,9 @@ def code_lengths_reduced(data, order, split_pos, build):
     Before the split nothing is reduced. Afterwards a context absent from the
     structure backs off to order D-1, a grouped context reads and updates its
     group's table, and its parent is still its own order D-1 context, because
-    the parent is looked up from the context's own bytes.
+    the parent is looked up from the context's own bytes. Every table blends
+    with its escape count, which only differs from its distinct symbols when
+    the table is shared.
     """
     data = bytes(data)
     _check_order(order)
@@ -180,8 +190,8 @@ def code_lengths_reduced(data, order, split_pos, build):
             table = tables[d].get(ctx)
             if table is None or table.total == 0:
                 continue  # p_s = p_parent
-            distinct = len(table.counts)
-            p = (table.counts.get(x, 0) + distinct * p) / (table.total + distinct)
+            e = table.escape
+            p = (table.counts.get(x, 0) + e * p) / (table.total + e)
         bits.append(-math.log2(floored(p)))
         for d, ctx in enumerate(contexts):
             if d == order and not grow and ctx not in tables[order]:
@@ -217,6 +227,7 @@ def grouped(groups, grow=False):
             for x, c in top[ctx].counts.items():
                 table.counts[x] = table.counts.get(x, 0) + c
                 table.total += c
+            table.escape += len(top[ctx].counts)  # e_g = sum of the members' u_s
             result[ctx] = table
         return result, grow
 

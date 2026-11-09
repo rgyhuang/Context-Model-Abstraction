@@ -9,6 +9,18 @@
 //! This is PPM method C blending with no exclusions. After coding byte x_t the
 //! counts of every existing order are incremented.
 //!
+//! A table shared by several contexts (a group, a `random:` group or a `hash:`
+//! slot) blends with an escape count e_g in place of u_g:
+//!     p_s(x) = (n_g(x) + e_g p_s'(x)) / (N_g + e_g),
+//! where e_g starts at the sum of its members' u_s and grows by one whenever
+//! the group table gains a symbol. For an unshared table e_g = u_s, so the
+//! formula above is unchanged. The Witten-Bell weight u/(N+u) estimates the
+//! novelty rate of one source; a table assembled by selecting contexts on
+//! their observed symbol is not one source, and its u_g badly undercounts
+//! the novelty the data showed (CLAUDE.md, Model; Roy, 2026-11-09). In game
+//! terms this is the abstraction's learner, not the abstraction: the
+//! grouping is unchanged, only how the shared table is read.
+//!
 //! The model's prediction is the blend with the coder's floor folded in
 //! (`floored`): p'(x) = (1 − 2^-8) p(x) + 2^-16. `prob` and `distribution`
 //! return the blend p; `eval` charges −log2 p'(x_t), and the coder's quantizer
@@ -57,6 +69,12 @@ pub struct Table {
     pub total: u32,
     /// (symbol, count) pairs in first-seen order; u_s = syms.len().
     pub syms: Vec<(u8, u32)>,
+    /// The count blended against the parent. Equal to `syms.len()` for an
+    /// unshared table. For a shared one it is the sum of the members' u_s at
+    /// the merge, plus one each time the shared table gains a symbol
+    /// afterwards: per-member symbol sets no longer exist then, so novelty
+    /// is judged against the group.
+    pub escape: u32,
 }
 
 impl Table {
@@ -80,11 +98,14 @@ impl Table {
             }
         }
         self.syms.push((x, 1));
+        self.escape += 1;
     }
 
     /// Pool another table's counts into this one (a merge of two contexts).
+    /// The escape counts add: each member keeps the novelty it showed.
     pub fn merge_from(&mut self, other: &Table) {
         self.total += other.total;
+        self.escape += other.escape;
         'outer: for &(x, c) in &other.syms {
             for e in self.syms.iter_mut() {
                 if e.0 == x {
@@ -304,7 +325,7 @@ impl Model {
             if t.total == 0 {
                 continue;
             }
-            let u = t.syms.len() as f64;
+            let u = t.escape as f64;
             p = (t.count(x) as f64 + u * p) / (t.total as f64 + u);
         }
         p
@@ -324,7 +345,7 @@ impl Model {
             if t.total == 0 {
                 continue;
             }
-            let u = t.syms.len() as f64;
+            let u = t.escape as f64;
             let denom = t.total as f64 + u;
             for &(s, c) in &t.syms {
                 self.scratch[s as usize] = c as f64;
@@ -575,6 +596,26 @@ mod tests {
         m.prepare();
         let p0b = (1.0 / 256.0) / 3.0;
         assert_eq!(m.prob(b'b'), p0b / 2.0);
+    }
+
+    #[test]
+    fn escape_counts_novelty_and_adds_on_merge() {
+        // Unshared: one escape per distinct symbol, however often it repeats.
+        let mut a = Table::default();
+        for x in [1, 1, 2, 1] {
+            a.add(x);
+        }
+        assert_eq!((a.total, a.syms.len(), a.escape), (4, 2, 2));
+        // Merging tables that saw the same symbols keeps both members' novelty.
+        let mut g = Table::default();
+        g.merge_from(&a);
+        g.merge_from(&a);
+        assert_eq!((g.total, g.syms.len(), g.escape), (8, 2, 4));
+        // Afterwards only a symbol new to the group counts.
+        g.add(1);
+        assert_eq!(g.escape, 4);
+        g.add(3);
+        assert_eq!((g.syms.len(), g.escape), (3, 5));
     }
 
     #[test]
