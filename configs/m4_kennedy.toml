@@ -1,0 +1,64 @@
+# M4: a fine k sweep on kennedy.xls, the one file where grouping clearly wins.
+# In the M3 grid the result is one point: agglomerative/hindsight at L = 1 gives
+# 1.891 bpb with 297 tables and 2.307 with 250 (one per bucket). At L = 1 the
+# pre-pass leaves 1,415 points at D = 5 (594 flat), so the fractions below, of
+# the flat n_distinct, run from one table per bucket up to the L = 1 pre-pass.
+name = "m4_kennedy"
+files = ["kennedy.xls"]
+orders = [5, 4]
+split = 0.5
+seeds = [0, 1, 2]
+
+[[baseline]]
+method = "none"
+[[baseline]]
+method = "none-frozen"
+[[baseline]]
+method = "depth"
+values = [0, 1, 2, 3, 4]
+[[baseline]]
+method = "prune-count"
+values = [2, 3, 4, 6, 10, 20, 50, 100]
+[[baseline]]
+method = "prune-greedy"
+fractions = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625, 0.0078125, 0.00390625]
+
+[[grouping]]
+clustering = "lossless"
+bucket_L = 0
+[[grouping]]
+clustering = "lossless"
+bucket_L = 1
+[[grouping]]
+clustering = "lossless"
+bucket_L = 2
+
+[[grouping]]                     # the method of the M3 result, every k it can reach
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+fractions = [0.42, 0.44, 0.46, 0.48, 0.5, 0.52, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.0,
+             1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4]
+[[grouping]]                     # the same cost without buckets
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 0
+fractions = [0.015625, 0.03125, 0.0625, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+[[grouping]]
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = 0.00390625
+bucket_L = 0
+fractions = [0.015625, 0.03125, 0.0625, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+k = 0
+
+[[grouping]]                     # is it the cost or the algorithm? k-means at the same recall
+clustering = "kmeans"
+distance = "kl"
+bucket_L = 1
+fractions = [0.46, 0.5, 0.6, 0.75, 1.0, 1.5, 2.0]
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_tree"
+bucket_L = 1
+fractions = [0.46, 0.5, 0.6, 0.75, 1.0, 1.5, 2.0]

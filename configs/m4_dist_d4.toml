@@ -1,0 +1,29 @@
+# M4, D = 4: emd_succ as in m4_dist_d5, plus the feature distances that M3 ran
+# only at D = 5 (m3_d5_dist), so RQ2's comparison exists at both orders.
+name = "m4_dist_d4"
+work = "m3_d4"
+files = "corpus"
+orders = [4]
+split = 0.5
+seeds = [0, 1, 2]
+fractions = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625]
+
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_succ"
+bucket_L = 1
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_byte"
+bucket_L = 1
+seeds = [0]
+[[grouping]]
+clustering = "kmeans"
+distance = "l1"
+bucket_L = 1
+seeds = [0]
+[[grouping]]
+clustering = "kmeans"
+distance = "l2"
+bucket_L = 1
+seeds = [0]

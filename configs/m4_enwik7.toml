@@ -1,0 +1,40 @@
+# M4: the first 10^7 bytes of enwik8, for the finalists only (CLAUDE.md,
+# Evaluation protocol). Twenty times the largest corpus file, so the order-5
+# contexts are far better populated. k-means is left out: its cost grows with
+# points x k and would take hours here; agglomerative yields every k in one run.
+name = "m4_enwik7"
+files = ["enwik7"]
+orders = [5, 4]
+split = 0.5
+seeds = [0]
+fractions = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625]
+
+[[baseline]]
+method = "none"
+[[baseline]]
+method = "none-frozen"
+[[baseline]]
+method = "depth"
+values = [2, 3, 4]
+[[baseline]]
+method = "prune-count"
+values = [2, 3, 4, 6, 10, 20]
+[[baseline]]
+method = "prune-greedy"
+[[baseline]]
+method = "random"
+
+[[grouping]]
+clustering = "lossless"
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+min_count = 3
+[[grouping]]
+clustering = "lossless"
+min_count = 3

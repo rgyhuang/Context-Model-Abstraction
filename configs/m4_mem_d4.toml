@@ -1,0 +1,73 @@
+# M4: memory-model sensitivity at D = 4 (CLAUDE.md, Memory model: "redo the
+# main plot with 4 and 16 bytes of per-context overhead and with the 1.23x map
+# factor"), plus the symmetric layout. Every row is evaluated once per
+# [[memory]] variant: the bits are identical, only the modeled memory differs.
+# Reuses m3_d4's counts and group files (seed 0), so this is eval-only.
+name = "m4_mem_d4"
+work = "m3_d4"
+files = "corpus"
+orders = [4]
+split = 0.5
+seeds = [0]
+fractions = [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625]
+
+[[memory]]                       # the constants of every other results file
+tag = "default"
+[[memory]]                       # 4 bytes per stored context (all orders)
+tag = "ctx4"
+mem_ctx_bytes = 4
+[[memory]]                       # 16 bytes per stored context
+tag = "ctx16"
+mem_ctx_bytes = 16
+[[memory]]                       # a classic Bloomier filter for the group map
+tag = "map1.23"
+mem_map_factor = 1.23
+[[memory]]                       # symmetric layout: frozen ungrouped contexts get
+tag = "static"                   # the static map that grouped contexts get
+mem_static_frozen = true
+
+# ---- baselines (hash and random are far behind under every variant; left out) ----
+[[baseline]]
+method = "none"
+[[baseline]]
+method = "none-frozen"
+[[baseline]]
+method = "depth"
+values = [0, 1, 2, 3, 4]
+[[baseline]]
+method = "prune-count"
+values = [2, 3, 4, 6, 10, 20]
+[[baseline]]
+method = "prune-greedy"          # fractions = kept contexts / n_ctx
+
+# ---- the groupings the main plot leads with ----
+[[grouping]]
+clustering = "lossless"
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_tree"
+bucket_L = 1
+[[grouping]]
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = 0.00390625
+bucket_L = 0
+
+# ---- the +partial control ----
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+min_count = 3
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_tree"
+bucket_L = 1
+min_count = 3
+[[grouping]]
+clustering = "lossless"
+min_count = 3

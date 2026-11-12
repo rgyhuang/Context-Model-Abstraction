@@ -1,0 +1,46 @@
+# M4: the range the M3 grid skipped at D = 4, between the lossless pre-pass
+# (k = n_distinct) and k = n_distinct / 2, and an L sweep of the pre-pass.
+# Every M3 grouping was best at its largest k; this asks whether there is an
+# interior optimum above it. Fractions are of the flat n_distinct; at L = 1 the
+# pre-pass leaves more points than that, so fractions above 1 are meaningful
+# and one above the L = 1 point count is clamped to the L = 1 pre-pass.
+name = "m4_fine_d4"
+work = "m3_d4"
+files = "corpus"
+orders = [4]
+split = 0.5
+seeds = [0]
+
+[[baseline]]
+method = "none"
+[[baseline]]
+method = "none-frozen"
+
+# ---- the lossless pre-pass at each recall level (GameShrink within buckets) ----
+[[grouping]]
+clustering = "lossless"
+bucket_L = 0
+[[grouping]]
+clustering = "lossless"
+bucket_L = 1
+[[grouping]]
+clustering = "lossless"
+bucket_L = 2
+
+# ---- merge cost in bits, one agglomerative run per file ----
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 1
+fractions = [0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+bucket_L = 0
+fractions = [0.5, 0.6, 0.7, 0.8, 0.9]
+[[grouping]]
+clustering = "agglomerative"
+distance = "adaptive"
+alpha = 0.00390625
+bucket_L = 0
+fractions = [0.5, 0.6, 0.7, 0.8, 0.9]
