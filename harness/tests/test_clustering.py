@@ -15,7 +15,7 @@ import scipy.sparse as sp
 from harness import clustering as c
 from harness.clustering import GroupingConfig, group_contexts, hindsight_loss
 from harness.counts import load_counts, load_groups, write_counts, write_groups
-from harness.distances import FEATURE_DISTANCES, MergeCost
+from harness.distances import FEATURE_DISTANCES, MergeCost, order1_matrix, successor_emd
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / "ctc" / "target" / "release" / "ctc"
@@ -377,9 +377,62 @@ def test_make_groups_min_count_writes_exactly_the_survivors(tmp_path):
     assert listed == sorted(c for c, n in zip(contexts, totals) if n >= 4)
 
 
+def order1_of(m):
+    """Stand-in order-1 counts for a random matrix: rows indexed by context byte."""
+    C = np.zeros((256, 256), dtype=np.int64)
+    C[: m.shape[0]] = m.toarray()
+    return C
+
+
+def test_successor_emd_kmeans_groups_and_is_deterministic():
+    m = random_matrix(2, n=150, alphabet=30)
+    succ = {"emd_succ": successor_emd(order1_of(m))}
+    cfg = GroupingConfig("kmeans", "emd_succ", k=10, seed=5, bucket_L=1)
+    a = group_contexts(contexts_of(150), m, cfg, succ)
+    b = group_contexts(contexts_of(150), m, cfg, succ)
+    assert (a == b).all()
+    assert len(np.unique(a)) >= 10
+    # With min_count the survivors are clustered with the same distance.
+    rare = group_contexts(contexts_of(150), m, replace(cfg, min_count=20, bucket_L=0), succ)
+    assert (rare == -1).any() and (rare >= 0).any()
+    # It is built from data, so it must be handed in; and it is k-means only.
+    with pytest.raises(ValueError, match="order-1"):
+        group_contexts(contexts_of(150), m, cfg)
+    with pytest.raises(ValueError, match="kmeans only"):
+        group_contexts(contexts_of(150), m, GroupingConfig("pairwise", "emd_succ", k=5), succ)
+
+
+def test_make_groups_emd_succ_is_identical_across_processes(tmp_path):
+    m = random_matrix(13, n=150, alphabet=40)
+    contexts = contexts_of(150)
+    counts_tsv, order1_tsv = tmp_path / "counts.tsv", tmp_path / "counts1.tsv"
+    write_counts(counts_tsv, contexts, m)
+    write_counts(order1_tsv, [bytes([i]) for i in range(40)], random_matrix(14, n=40, alphabet=40))
+    outs = []
+    for hashseed in ("1", "2"):
+        out = tmp_path / f"groups_{hashseed}.tsv"
+        subprocess.run(
+            [sys.executable, "-m", "harness.make_groups", str(counts_tsv), str(out),
+             "--clustering", "kmeans", "--distance", "emd_succ", "--k", "12", "--bucket-l", "1",
+             "--order1-counts", str(order1_tsv)],
+            cwd=ROOT, env={**os.environ, "PYTHONHASHSEED": hashseed}, check=True,
+            capture_output=True, timeout=300,
+        )
+        outs.append(out.read_bytes())
+    assert outs[0] == outs[1] and outs[0].count(b"\n") == 150
+    missing = subprocess.run(
+        [sys.executable, "-m", "harness.make_groups", str(counts_tsv), str(tmp_path / "x.tsv"),
+         "--clustering", "kmeans", "--distance", "emd_succ", "--k", "12"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert missing.returncode != 0 and "--order1-counts" in missing.stderr
+
+
 def test_unknown_or_invalid_recipes_are_refused():
     m = random_matrix(12, n=20)
     ctx = contexts_of(20)
+    with pytest.raises(ValueError):
+        group_contexts(ctx, m, GroupingConfig("kmeans", "no_such_distance", k=3))
     with pytest.raises(ValueError):
         group_contexts(ctx, m, GroupingConfig("nope"))
     with pytest.raises(ValueError):
@@ -449,6 +502,28 @@ def test_python_hindsight_loss_equals_ctc(ctc_binary, tmp_path, cfg):
     assert out["hindsight_loss_bits"] == pytest.approx(hindsight_loss(cnt.counts, labels), abs=1e-6)
     assert out["n_groups"] == len(np.unique(labels))
     assert out["n_ctx"] == cnt.n_ctx
+
+
+def test_emd_succ_grouping_from_ctc_counts_agrees_with_ctc(ctc_binary, tmp_path):
+    """The whole path: order-1 counts from ctc give the ground distance, the
+    grouping is a valid group file for the same prefix, and the losses agree."""
+    f, cnt = counts_and_eval(ctc_binary, tmp_path, 3, "none")
+    tsv1 = tmp_path / "counts1.tsv"
+    subprocess.run(
+        [str(ctc_binary), "counts", str(f), "--order", "1", "--split", "0.5", "-o", str(tsv1)],
+        check=True, capture_output=True,
+    )
+    c1 = load_counts(tsv1)
+    C = order1_matrix(c1.contexts, c1.counts)
+    # The prefix's next bytes at order 3 all occur as next bytes at order 1.
+    assert not (np.asarray(cnt.counts.sum(axis=0)).ravel() > 0)[C.sum(axis=0) == 0].any()
+    cfg = GroupingConfig("kmeans", "emd_succ", k=9, seed=1)
+    labels = group_contexts(cnt.contexts, cnt.counts, cfg, {"emd_succ": successor_emd(C)})
+    groups = tmp_path / "groups.tsv"
+    write_groups(groups, cnt.contexts, labels)
+    out = ctc_eval(ctc_binary, f, 3, f"group:{groups}")
+    assert out["hindsight_loss_bits"] == pytest.approx(hindsight_loss(cnt.counts, labels), abs=1e-6)
+    assert out["n_groups"] == len(np.unique(labels)) == 9
 
 
 @pytest.mark.parametrize("cfg", MIN_COUNT_RECIPES, ids=lambda r: f"{r.clustering}-{r.distance}")

@@ -140,12 +140,72 @@ def test_grow_and_partial_method_name(tmp_path):
     assert grid.spec_of(jobs[-1], tmp_path).endswith("+grow+partial")
 
 
-def test_row_key_defaults_min_count_for_older_rows():
+def test_row_key_defaults_for_older_rows():
     base = {"file": "x", "order": "5", "split": "0.5", "method": "none", "distance": "",
             "clustering": "", "bucket_L": "0", "k": "0", "alpha": "", "seed": "0"}
-    assert grid.row_key(base)[-1] == 1
-    assert grid.row_key({**base, "min_count": "3"})[-1] == 3
+    m, v = grid.KEY.index("min_count"), grid.KEY.index("mem_variant")
+    assert grid.row_key(base)[m] == 1 and grid.row_key(base)[v] == ""
+    assert grid.row_key({**base, "min_count": "3"})[m] == 3
+    assert grid.row_key({**base, "mem_variant": "ctx4"})[v] == "ctx4"
     assert len(grid.row_key(base)) == len(grid.KEY)
+
+
+MEMORY_TOML = """
+name = "mem"
+work = "elsewhere"
+files = ["progc"]
+orders = [3]
+seeds = [0]
+fractions = [0.5]
+mem_map_factor = 1.23
+[[memory]]
+tag = "default"
+[[memory]]
+tag = "ctx4"
+mem_ctx_bytes = 4
+[[memory]]
+tag = "static"
+mem_static_frozen = true
+[[baseline]]
+method = "none-frozen"
+[[baseline]]
+method = "prune-count"
+values = [2]
+[[grouping]]
+clustering = "agglomerative"
+distance = "hindsight"
+[[grouping]]
+clustering = "kmeans"
+distance = "emd_succ"
+bucket_L = 1
+"""
+
+
+def test_memory_variants_and_shared_work_load_and_expand(tmp_path):
+    cfg = tmp_path / "mem.toml"
+    cfg.write_text(MEMORY_TOML)
+    plan = grid.load_plan(cfg)
+    assert plan.work == "elsewhere"
+    assert plan.mem_args == ["--mem-map-factor", "1.23"]
+    assert plan.memory == {"default": [], "ctx4": ["--mem-ctx-bytes", "4"],
+                           "static": ["--mem-static-frozen"]}
+    jobs = grid.expand_jobs(plan, plan.files[0], 3, n_ctx=100, n_distinct=20)
+    keys = [j.key() for j in jobs]
+    assert len(keys) == len(set(keys)) == 3 * 4
+    assert sorted({j.mem_variant for j in jobs}) == ["ctx4", "default", "static"]
+    # The variants of one grouping share its group file.
+    paths = {grid._group_path(tmp_path, j) for j in jobs if j.clustering == "kmeans"}
+    assert len(paths) == 1
+    cfg.write_text(MEMORY_TOML.replace('tag = "ctx4"', 'tag = "default"'))
+    with pytest.raises(ValueError, match="tag"):
+        grid.load_plan(cfg)
+
+
+def test_m4_configs_parse():
+    for path in sorted((ROOT / "configs").glob("m4_*.toml")):
+        plan = grid.load_plan(path)
+        assert plan.name == path.stem and plan.split == 0.5, path.name
+        assert plan.files and (plan.baselines or plan.groupings), path.name
 
 
 def test_adaptive_grouping_without_alpha_uses_the_default():
@@ -153,6 +213,43 @@ def test_adaptive_grouping_without_alpha_uses_the_default():
     plan.groupings = [{"clustering": "agglomerative", "distance": "adaptive"}]
     jobs = [j for j in grid.expand_jobs(plan, FILES[0], 3, n_ctx=100, n_distinct=20) if j.clustering]
     assert {j.alpha for j in jobs} == {1 / 256}
+
+
+def test_memory_variants_and_emd_succ_run_end_to_end(tmp_path):
+    """Through the worker: each variant re-evaluates the same rows, so the bits
+    agree and only the memory differs; emd_succ gets its order-1 counts."""
+    cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+    subprocess.run([cargo, "build", "--release", "--manifest-path", str(ROOT / "ctc" / "Cargo.toml")],
+                   check=True, capture_output=True)
+    noise = np.random.default_rng(3).integers(97, 112, 2000).astype(np.uint8).tobytes()
+    data = tmp_path / "t.bin"
+    data.write_bytes(noise + b"the quick brown fox and the lazy dog. " * 40)
+    f = CorpusFile(corpus="t", name="t", relpath=str(data), kind="text", size=data.stat().st_size)
+    cfg = tmp_path / "mem.toml"
+    cfg.write_text(MEMORY_TOML.replace("mem_map_factor = 1.23\n", ""))
+    plan = grid.load_plan(cfg)
+    plan_dict = {k: v for k, v in asdict(plan).items() if k != "files"}
+    work = tmp_path / "work"
+    rows = grid._file_order_worker((plan_dict, asdict(f), 3, str(work), set()))
+    assert len(rows) == 3 * 4
+    by = {}
+    for r in rows:
+        by.setdefault((r["method"], r["clustering"], r["distance"]), {})[r["mem_variant"]] = r
+    for point, variants in by.items():
+        assert set(variants) == {"default", "ctx4", "static"}, point
+        assert len({v["suffix_bits"] for v in variants.values()}) == 1, point
+        d, c4, st = variants["default"], variants["ctx4"], variants["static"]
+        assert (d["mem_ctx_bytes"], c4["mem_ctx_bytes"]) == (8, 4)
+        assert (d["mem_static_frozen"], st["mem_static_frozen"]) == (False, True)
+        assert c4["memory_lower_bytes"] < d["memory_lower_bytes"] == st["memory_lower_bytes"]
+        if point[1]:  # a grouping's map is already static
+            assert st["memory_bytes"] == d["memory_bytes"]
+            assert d["hindsight_py_bits"] != ""
+        else:  # frozen ungrouped contexts: 8 bytes each against a static map
+            assert st["memory_top_ctx_bytes"] < d["memory_top_ctx_bytes"]
+            assert st["memory_top_table_bytes"] == d["memory_top_table_bytes"]
+    assert (work / "counts" / "t_D1_s0.5.tsv").is_file()  # the ground distance's input
+    assert len(list((work / "groups").glob("*emd_succ*"))) == 1
 
 
 def test_partial_jobs_run_end_to_end(tmp_path):

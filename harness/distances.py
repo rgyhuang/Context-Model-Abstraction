@@ -7,6 +7,17 @@ imperfect-information games:
   Mover's Distance (Johanson et al. 2013; Ganzfried & Sandholm 2014). With a
   0/1 ground metric EMD is just total variation, so a ground metric is needed;
   both of these have a closed form, so the cost is O(256).
+- ``emd_succ``: EMD whose ground distance comes from the game, not from a
+  hand-made tree. In potential-aware abstraction the histogram is over
+  non-ordinal next-round states and the ground distance between two of them is
+  the distance between their next-round cluster means (Ganzfried & Sandholm
+  2014). Here the next-round state after byte b is summarized by the model's
+  own order-1 prediction after b, the ground distance between two bytes is the
+  L1 distance between those predictions, and an average-linkage tree over the
+  bytes turns it into a tree metric so the closed form still applies. One
+  step of the potential-aware idea, not the full bottom-up algorithm: the
+  successor is abstracted to its last byte, and nothing is iterated. Built
+  from the prefix's order-1 counts (``successor_emd``).
 - ``ochs_l2``: opponent cluster hand strength with L2 (Johanson et al. 2013),
   here the distribution's mass on the byte classes.
 - merge cost in bits: the counterpart of Kroer & Sandholm's (2016)
@@ -123,6 +134,127 @@ l1 = FeatureDistance("l1", "l1", _identity)
 l2 = FeatureDistance("l2", "l2", _identity)
 
 FEATURE_DISTANCES = {d.name: d for d in (emd_byte, emd_tree, ochs_l2, l1, l2)}
+
+# Feature distances that are built from data (the prefix's order-1 counts), so
+# they have no fixed entry above: see ``successor_emd``.
+DATA_DISTANCES = ("emd_succ",)
+
+
+def successor_distributions(order1_counts) -> tuple[np.ndarray, np.ndarray]:
+    """What the model predicts after each byte, from the prefix's order-1 counts.
+
+    Row b of the result is the Witten-Bell blend of the order-1 table of
+    context b with order 0 and the uniform base (CLAUDE.md, Model), with the
+    order-0 counts taken as the column sums of the order-1 counts. A byte that
+    was never a context gets the order-0 prediction. Also returns which bytes
+    occur as a next byte: only those can carry mass in a context's table.
+
+    ``order1_counts`` is a (256, 256) array, row = context byte.
+    """
+    C = np.asarray(order1_counts, dtype=float)
+    if C.shape != (N_SYMBOLS, N_SYMBOLS):
+        raise ValueError(f"order-1 counts must be 256 x 256, got {C.shape}")
+    n0 = C.sum(axis=0)
+    N0, u0 = n0.sum(), float((n0 > 0).sum())
+    p0 = (n0 + u0 / N_SYMBOLS) / (N0 + u0) if N0 > 0 else np.full(N_SYMBOLS, 1.0 / N_SYMBOLS)
+    N = C.sum(axis=1, keepdims=True)
+    u = (C > 0).sum(axis=1, keepdims=True).astype(float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        Q = np.where(N > 0, (C + u * p0) / (N + u), p0)
+    return Q, n0 > 0
+
+
+@dataclass(frozen=True)
+class ByteTree:
+    """A rooted tree whose leaves are bytes, stored as its edges.
+
+    Row e of ``subtrees`` marks the bytes below edge e and ``weights[e]`` is
+    its length. EMD under the tree's path metric is the sum over edges of
+    w_e |P(subtree) - Q(subtree)|, so it is an L1 distance between ``features``.
+    A byte outside every subtree is not in the tree.
+    """
+
+    subtrees: np.ndarray  # (n_edges, 256) bool
+    weights: np.ndarray  # (n_edges,) float, all > 0
+
+    def features(self, p: np.ndarray) -> np.ndarray:
+        return self.weights * (self.subtrees @ np.asarray(p, float).T).T
+
+    def path_metric(self) -> np.ndarray:
+        """Path length between every two bytes: the edges that separate them."""
+        s = self.subtrees.astype(float)
+        above = self.weights @ s  # total edge length above each byte
+        return above[:, None] + above[None, :] - 2.0 * (s.T * self.weights) @ s
+
+
+def average_linkage_tree(points: np.ndarray, leaves: np.ndarray) -> ByteTree:
+    """An average-linkage (UPGMA) tree over ``leaves``, with L1 between rows.
+
+    ``points[i]`` belongs to byte ``leaves[i]``. Two leaves end up at path
+    distance 2 x the height at which their clusters merged, which is the
+    average L1 distance between the two clusters, so the tree metric is the
+    ultrametric closest in that sense to the pairwise L1 distances. Ties go to
+    the lowest pair of indices. Zero-length edges (identical rows) are left
+    out: they separate nothing.
+    """
+    m = len(leaves)
+    D = np.abs(points[:, None, :] - points[None, :, :]).sum(axis=2)
+    np.fill_diagonal(D, np.inf)
+    members = [np.array([int(b)]) for b in leaves]
+    size = np.ones(m)
+    height = np.zeros(m)
+    alive = np.ones(m, dtype=bool)
+    rows: list[np.ndarray] = []
+    weights: list[float] = []
+
+    def edge(c: int, up: float) -> None:
+        if up > height[c]:
+            row = np.zeros(N_SYMBOLS, dtype=bool)
+            row[members[c]] = True
+            rows.append(row)
+            weights.append(up - height[c])
+
+    for _ in range(m - 1):
+        flat = int(np.argmin(D))  # first minimum: the lowest (i, j)
+        i, j = divmod(flat, m)
+        i, j = min(i, j), max(i, j)
+        h = max(D[i, j] / 2.0, height[i], height[j])
+        edge(i, h)
+        edge(j, h)
+        merged = (size[i] * D[i] + size[j] * D[j]) / (size[i] + size[j])
+        D[i], D[:, i] = merged, merged
+        D[i, i] = np.inf
+        D[j], D[:, j] = np.inf, np.inf
+        members[i] = np.concatenate([members[i], members[j]])
+        size[i] += size[j]
+        height[i] = h
+        alive[j] = False
+    return ByteTree(
+        np.array(rows, dtype=bool).reshape(len(rows), N_SYMBOLS), np.array(weights, dtype=float)
+    )
+
+
+def successor_tree(order1_counts) -> ByteTree:
+    """The byte tree behind ``emd_succ``: bytes that the model treats alike
+    afterwards are close. See the module docstring."""
+    Q, active = successor_distributions(order1_counts)
+    leaves = np.flatnonzero(active)
+    return average_linkage_tree(Q[leaves], leaves)
+
+
+def successor_emd(order1_counts) -> FeatureDistance:
+    """``emd_succ`` for one prefix, as a feature distance k-means can use."""
+    return FeatureDistance("emd_succ", "l1", successor_tree(order1_counts).features)
+
+
+def order1_matrix(contexts, counts) -> np.ndarray:
+    """The (256, 256) array ``successor_emd`` takes, from order-1 ``Counts`` fields."""
+    C = np.zeros((N_SYMBOLS, N_SYMBOLS), dtype=np.int64)
+    if len(contexts):
+        if any(len(c) != 1 for c in contexts):
+            raise ValueError("emd_succ needs order-1 counts")
+        C[[c[0] for c in contexts]] = counts.toarray()
+    return C
 
 
 def entropy_bits(n: np.ndarray) -> np.ndarray:

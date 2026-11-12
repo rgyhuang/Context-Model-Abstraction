@@ -24,6 +24,13 @@ Refuses to run on a dirty tree unless --allow-dirty.
 
 Config keys (see configs/*.toml):
   name, orders, split, seeds, fractions, files ("corpus" or a list of names)
+  work = "OTHER" reuses work/grid/OTHER/ (its counts and group files, which
+  depend only on the file, order, split, recipe, k and seed) instead of
+  work/grid/NAME/. Do not run two grids on one work directory at once.
+  mem_ctx_bytes, mem_map_factor, mem_static_frozen change the memory-model
+  constants of every row. [[memory]] tables (tag = "...", plus any of those
+  three keys) run every row once per variant: the bits are the same, the
+  memory differs, and the CSV's mem_variant column holds the tag.
   fractions are of n_ctx for baselines and of n_distinct (points after the
   lossless pre-pass) for groupings; the CSV's k_of column says which
   [[baseline]]  method = none | none-frozen | depth | prune-count | prune-greedy |
@@ -34,6 +41,8 @@ Config keys (see configs/*.toml):
                 distance; bucket_L; alpha (number or list, default 1/256);
                 fractions (list) or k = 0 for the no-gain stop; grow = true for
                 `+grow`; seeds optional override (ignored for seed-free methods);
+                distance = "emd_succ" (kmeans only) also takes `ctc counts
+                --order 1` of the prefix, for its ground distance;
                 min_count = m > 1 clusters only contexts seen >= m times and
                 drops the rest (`+partial`), with fractions of the n_distinct
                 among those survivors
@@ -51,7 +60,7 @@ import sys
 import time
 import tomllib
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -59,7 +68,7 @@ import numpy as np
 from harness import clustering as cl
 from harness.corpus import ENWIK_FILES, FILES, REPO_ROOT, CorpusFile
 from harness.counts import Counts, load_counts, load_groups, write_groups
-from harness.distances import DEFAULT_ALPHA
+from harness.distances import DATA_DISTANCES, DEFAULT_ALPHA, FeatureDistance, order1_matrix, successor_emd
 
 CTC = REPO_ROOT / "ctc" / "target" / "release" / "ctc"
 WORK = REPO_ROOT / "work" / "grid"
@@ -73,10 +82,10 @@ COLUMNS = [
     # extras
     "kind", "k_frac", "n_bytes", "prefix_bits", "suffix_bits", "memory_lower_bytes",
     "memory_top_ctx_bytes", "memory_top_table_bytes", "mem_map_factor", "mem_shared_extra",
-    "hindsight_py_bits", "cluster_s", "k_of", "spec", "min_count",
+    "hindsight_py_bits", "cluster_s", "k_of", "spec", "min_count", "mem_static_frozen", "mem_variant",
 ]
 KEY = ("file", "order", "split", "method", "distance", "clustering", "bucket_L", "k", "alpha", "seed",
-       "min_count")
+       "min_count", "mem_variant")
 
 # The alpha in the key of a row that has none (a blank in the CSV); not a default.
 NO_ALPHA = 0.5
@@ -105,10 +114,11 @@ class Job:
     alpha: float = NO_ALPHA
     grow: bool = False
     min_count: int = 1  # > 1: cluster only contexts seen that often, drop the rest (+partial)
+    mem_variant: str = ""  # tag of a [[memory]] variant; "" = the config's own constants
 
     def key(self) -> tuple:
         return (self.file, self.order, self.split, self.method, self.distance, self.clustering,
-                self.bucket_L, self.k, self.alpha, self.seed, self.min_count)
+                self.bucket_L, self.k, self.alpha, self.seed, self.min_count, self.mem_variant)
 
 
 @dataclass
@@ -122,6 +132,8 @@ class Plan:
     baselines: list[dict]
     groupings: list[dict]
     mem_args: list[str] = field(default_factory=list)
+    memory: dict[str, list[str]] = field(default_factory=dict)  # variant tag -> extra ctc flags
+    work: str = ""  # another config's work directory to reuse; "" = this config's own
 
 
 def _git(*args: str) -> str:
@@ -148,10 +160,12 @@ def load_plan(path: Path) -> Plan:
         if missing:
             raise ValueError(f"unknown files {missing}")
         files = [known[n] for n in files_cfg]
-    mem_args = []
-    for key, flag in (("mem_ctx_bytes", "--mem-ctx-bytes"), ("mem_map_factor", "--mem-map-factor")):
-        if key in cfg:
-            mem_args += [flag, str(cfg[key])]
+    memory: dict[str, list[str]] = {}
+    for variant in cfg.get("memory", []):
+        tag = str(variant["tag"])
+        if not tag or tag in memory:
+            raise ValueError(f"[[memory]] needs a distinct, non-empty tag, got {tag!r}")
+        memory[tag] = mem_flags(variant)
     return Plan(
         name=name,
         orders=[int(o) for o in cfg.get("orders", [5])],
@@ -161,8 +175,21 @@ def load_plan(path: Path) -> Plan:
         files=files,
         baselines=cfg.get("baseline", []),
         groupings=cfg.get("grouping", []),
-        mem_args=mem_args,
+        mem_args=mem_flags(cfg),
+        memory=memory,
+        work=str(cfg.get("work", "")),
     )
+
+
+def mem_flags(cfg: dict) -> list[str]:
+    """The ctc flags for the memory-model keys present in a config table."""
+    args: list[str] = []
+    for key, flag in (("mem_ctx_bytes", "--mem-ctx-bytes"), ("mem_map_factor", "--mem-map-factor")):
+        if key in cfg:
+            args += [flag, str(cfg[key])]
+    if cfg.get("mem_static_frozen", False):
+        args.append("--mem-static-frozen")
+    return args
 
 
 def frac_to_k(n_ctx: int, frac: float) -> int:
@@ -241,6 +268,8 @@ def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: i
                     jobs.append(Job(**base, method=method, k=k, k_frac=frac, seed=s,
                                     distance=distance, clustering=clustering, bucket_L=L,
                                     alpha=alpha, grow=grow, k_of="n_distinct", min_count=min_count))
+    if plan.memory:  # every row once per memory variant: same bits, different memory
+        jobs = [replace(j, mem_variant=tag) for tag in plan.memory for j in jobs]
     return jobs
 
 
@@ -299,16 +328,25 @@ def job_hindsight(c: Counts, parent: Counts | None, job: Job, labels: np.ndarray
     return loss
 
 
-def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path,
-                      parent: Counts | None = None) -> dict[tuple, tuple[float, float]]:
+def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path, parent: Counts | None = None,
+                      distances: dict[str, FeatureDistance] | None = None,
+                      ) -> dict[Path, tuple[float, float]]:
     """Write the group files these grouping jobs need.
 
-    Returns (Python hindsight loss, clustering seconds) per job key. An
-    agglomerative run's time is shared equally by the rows it yields. ``parent``
-    holds the order D-1 counts, needed only for min_count jobs.
+    Returns (Python hindsight loss, clustering seconds) per group file written.
+    Jobs that differ only in their memory variant share one file. An
+    agglomerative run's time is shared equally by the files it yields.
+    ``parent`` holds the order D-1 counts, needed only for min_count jobs;
+    ``distances`` holds the data-built feature distances (emd_succ).
     """
-    todo = [j for j in jobs if j.clustering and not _group_path(work, j).is_file()]
-    out: dict[tuple, tuple[float, float]] = {}
+    todo: list[Job] = []
+    paths: set[Path] = set()
+    for j in jobs:
+        p = _group_path(work, j)
+        if j.clustering and p not in paths and not p.is_file():
+            paths.add(p)
+            todo.append(j)
+    out: dict[Path, tuple[float, float]] = {}
     if not todo:
         return out
     c = load_counts(counts_tsv)
@@ -320,7 +358,7 @@ def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path,
         listed = np.flatnonzero(labels >= 0)
         write_groups(tmp, [c.contexts[i] for i in listed], labels[listed])
         tmp.replace(p)
-        out[j.key()] = (job_hindsight(c, parent, j, labels), seconds)
+        out[p] = (job_hindsight(c, parent, j, labels), seconds)
 
     # Agglomerative: one run per family yields every k and the no-gain stop.
     families: dict[tuple, list[Job]] = {}
@@ -353,7 +391,7 @@ def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path,
                                 bucket_L=j.bucket_L, alpha=j.alpha, seed=j.seed,
                                 min_count=j.min_count)
         t0 = time.time()
-        labels = cl.group_contexts(c.contexts, c.counts, cfg)
+        labels = cl.group_contexts(c.contexts, c.counts, cfg, distances)
         emit(j, labels, time.time() - t0)
     return out
 
@@ -373,6 +411,7 @@ def spec_of(job: Job, work: Path) -> str:
 
 def run_job(job: Job, work: Path, mem_args: list[str], py_hindsight: float | None,
             cluster_s: float | None = None) -> dict:
+    """One `ctc eval`. ``mem_args`` are the memory flags for this job's variant."""
     spec = spec_of(job, work)
     t0 = time.time()
     j = _ctc("eval", job.relpath, "--order", str(job.order), "--split", str(job.split),
@@ -385,7 +424,7 @@ def run_job(job: Job, work: Path, mem_args: list[str], py_hindsight: float | Non
         hindsight_py_bits=py_hindsight if py_hindsight is not None else "",
         cluster_s=round(cluster_s, 3) if cluster_s is not None else "",
         spec=spec.replace(str(work) + "/", ""), runtime_s=round(time.time() - t0, 3),
-        min_count=job.min_count,
+        min_count=job.min_count, mem_variant=job.mem_variant,
     )
     if py_hindsight is not None:
         ctc_h = float(j["hindsight_loss_bits"])
@@ -410,22 +449,29 @@ def _file_order_worker(args: tuple) -> list[dict]:
     parent = None
     if any(j.min_count > 1 for j in jobs):
         parent = load_counts(ensure_counts(work, f, order - 1, plan.split))
-    built = build_group_files(work, jobs, counts_tsv, parent)
+    distances = None
+    if any(j.distance in DATA_DISTANCES for j in jobs):
+        # The ground distance of emd_succ, from the same prefix's order-1 counts.
+        c1 = load_counts(ensure_counts(work, f, 1, plan.split))
+        distances = {"emd_succ": successor_emd(order1_matrix(c1.contexts, c1.counts))}
+    built = build_group_files(work, jobs, counts_tsv, parent, distances)
     cached = None
     rows = []
     for j in jobs:
-        h, secs = built.get(j.key(), (None, None))
+        path = _group_path(work, j) if j.clustering else None
+        h, secs = built.get(path, (None, None))
         if h is None and j.clustering:
             # Group file existed from an earlier run: recompute Python hindsight for the check.
             if cached is None:
                 cached = load_counts(counts_tsv)
-            _, ids = load_groups(_group_path(work, j))
+            _, ids = load_groups(path)
             if j.min_count > 1:  # the file lists only the survivors
                 full = np.full(cached.n_ctx, -1, dtype=np.int64)
                 full[np.flatnonzero(cl.min_count_mask(cached.counts, j.min_count))] = ids
                 ids = full
             h = job_hindsight(cached, parent, j, ids)
-        rows.append(run_job(j, work, plan.mem_args, h, secs))
+            built[path] = (h, None)  # the other memory variants of this file reuse it
+        rows.append(run_job(j, work, plan.mem_args + plan.memory.get(j.mem_variant, []), h, secs))
     return rows
 
 
@@ -445,7 +491,7 @@ def row_key(r: dict) -> tuple:
     return (r["file"], num(r["order"], int), num(r["split"], float), r["method"], r["distance"],
             r["clustering"], num(r["bucket_L"], int), num(r["k"], int),
             num(r["alpha"], float) if r["alpha"] not in ("", None) else NO_ALPHA, num(r["seed"], int),
-            num(r.get("min_count") or 1, int))
+            num(r.get("min_count") or 1, int), r.get("mem_variant") or "")
 
 
 def write_rows(path: Path, rows: list[dict]) -> None:
@@ -480,7 +526,7 @@ def main() -> int:
         wanted = set(args.files.split(","))
         plan.files = [f for f in plan.files if f.name in wanted]
     out_csv = REPO_ROOT / "results" / f"{plan.name}.csv"
-    work = WORK / plan.name
+    work = WORK / (plan.work or plan.name)
     existing = read_rows(out_csv)
     done_keys = {row_key(r) for r in existing}
 

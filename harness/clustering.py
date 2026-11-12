@@ -17,6 +17,9 @@ every one weights a context by its count N_s, so the objective is bits:
   sharing their last L bytes may share a group.
 - ``min_count``: prune the rarely reached information sets, abstract the rest
   (the control of CLAUDE.md's ``group:FILE+partial``); thin tables never pool.
+- ``emd_succ`` (k-means only): EMD with a ground distance taken from the
+  successors, one step of potential-aware abstraction (Ganzfried & Sandholm
+  2014); see ``harness.distances``.
 
 Deterministic given a seed: every RNG is seeded, ties go to the lowest index,
 and nothing depends on set iteration order.
@@ -31,7 +34,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import scipy.sparse as sp
 
-from harness.distances import DEFAULT_ALPHA, FEATURE_DISTANCES, MergeCost
+from harness.distances import DATA_DISTANCES, DEFAULT_ALPHA, FEATURE_DISTANCES, FeatureDistance, MergeCost
 
 _KL_NAMES = ("kl", "hindsight")
 
@@ -706,22 +709,30 @@ class GroupingConfig:
 
 
 def group_contexts(
-    contexts: Sequence[bytes], counts: sp.csr_matrix, cfg: GroupingConfig
+    contexts: Sequence[bytes],
+    counts: sp.csr_matrix,
+    cfg: GroupingConfig,
+    distances: dict[str, FeatureDistance] | None = None,
 ) -> np.ndarray:
     """Group ids, one per context, for this recipe. See the module docstring.
 
     With ``cfg.min_count`` > 1, contexts seen fewer times get id -1: they are
     removed before bucketing and the pre-pass, and ctc's ``+partial`` drops
     them. The file written from these labels lists only the others.
+
+    ``distances`` supplies the feature distances that are built from data
+    (``DATA_DISTANCES``, e.g. ``{"emd_succ": successor_emd(...)}``); k-means only.
     """
     if cfg.clustering not in CLUSTERINGS:
         raise ValueError(f"unknown clustering {cfg.clustering!r}")
+    if cfg.distance in DATA_DISTANCES and cfg.clustering != "kmeans":
+        raise ValueError(f"{cfg.distance} is implemented for kmeans only")
     if cfg.min_count > 1:
         kept = np.flatnonzero(min_count_mask(counts, cfg.min_count))
         labels = np.full(len(contexts), -1, dtype=np.int64)
         if kept.size:
             labels[kept] = group_contexts(
-                [contexts[i] for i in kept], counts[kept], replace(cfg, min_count=1)
+                [contexts[i] for i in kept], counts[kept], replace(cfg, min_count=1), distances
             )
         return labels
     buckets = bucket_ids(contexts, cfg.bucket_L)
@@ -747,7 +758,7 @@ def group_contexts(
         k_b = min(k_b, idx.size)
         sub = points.counts[idx]
         if cfg.clustering == "kmeans":
-            local = _kmeans_bucket(sub, k_b, cfg, rng)
+            local = _kmeans_bucket(sub, k_b, cfg, rng, distances)
         else:
             local = _pairwise_bucket(points, idx, k_b, cfg.distance, cfg.alpha, rng, cfg.top_m)
         _, local = np.unique(local, return_inverse=True)
@@ -756,14 +767,28 @@ def group_contexts(
     return labels[points.members]
 
 
+def _feature_distance(name: str, distances: dict[str, FeatureDistance] | None) -> FeatureDistance:
+    if distances and name in distances:
+        return distances[name]
+    if name in DATA_DISTANCES:
+        raise ValueError(f"{name} is built from the prefix's order-1 counts: pass it in `distances`")
+    if name not in FEATURE_DISTANCES:
+        raise ValueError(f"unknown distance {name!r}")
+    return FEATURE_DISTANCES[name]
+
+
 def _kmeans_bucket(
-    sub: sp.csr_matrix, k: int, cfg: GroupingConfig, rng: np.random.Generator
+    sub: sp.csr_matrix,
+    k: int,
+    cfg: GroupingConfig,
+    rng: np.random.Generator,
+    distances: dict[str, FeatureDistance] | None = None,
 ) -> np.ndarray:
     if cfg.distance in _KL_NAMES:
         return kmeans_kl(sub, k, rng, cfg.restarts, cfg.max_iter)
     if cfg.distance == "adaptive":
         raise ValueError("the adaptive cost has no centroid: use agglomerative or pairwise")
-    fd = FEATURE_DISTANCES[cfg.distance]
+    fd = _feature_distance(cfg.distance, distances)
     w = np.asarray(sub.sum(axis=1), float).ravel()
     F = fd.features(_dense_prob(sub))
     return kmeans_features(F, w, k, fd.metric, rng, cfg.restarts, cfg.max_iter)

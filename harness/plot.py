@@ -78,6 +78,8 @@ def load(path: Path) -> pd.DataFrame:
         df[c] = df[c].fillna("")
     if "min_count" not in df:  # CSVs from before the +partial control
         df["min_count"] = 1
+    if "mem_variant" in df and df["mem_variant"].fillna("").nunique() > 1:
+        raise SystemExit("plot: this CSV holds several memory variants; see harness.slides")
     # The size setting that identifies a point across files.
     df["point"] = np.where(df["k_of"] == "", df["k"].astype(str), df["k_frac"].astype(str))
     df["series"] = df.apply(series_name, axis=1)
