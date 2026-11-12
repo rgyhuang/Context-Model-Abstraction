@@ -12,13 +12,13 @@ The `ctc` binary and library: the context model, range coder, evaluation and com
 | `src/eval.rs` | `evaluate`: ideal code length split into prefix and suffix at `split_pos = floor(split·n)`; `n_ctx` |
 | `src/counts.rs` | Order-D prefix counts (`prefix_snapshot`, `to_tsv`, `count_prefix_contexts`) |
 | `src/reduce.rs` | `ReduceSpec` and `Reducer`: builds each memory-saving method at the split from prefix counts, computes `hindsight_loss_bits` and `n_distinct`, parses group files, and encodes the method in the file header |
-| `src/memory.rs` | `MemoryModel`: the memory model, and the only place memory is computed. `report()` gives the total and the breakdown (`lower_bytes`, `top_ctx_bytes`, `top_table_bytes`) |
+| `src/memory.rs` | `MemoryModel`: the memory model, and the only place memory is computed. `report()` gives the total and the breakdown (`lower_bytes`, `top_ctx_bytes`, `top_table_bytes`). `static_frozen` (off by default, `--mem-static-frozen`) is the symmetric-layout sensitivity option: a frozen ungrouped order-D level pays the static map a grouping pays |
 | `src/main.rs` | CLI (`counts`, `eval`, `compress`, `decompress`, `check`), argument parsing and the JSON writer |
 | `src/lib.rs` | Module list and `GIT_REV` |
 | `build.rs` | Sets `CTC_GIT_REV` from `git rev-parse`, adding `-dirty` if any file under `ctc/` is modified or untracked |
 | `tests/roundtrip.rs` | Edge inputs, low-entropy inputs, determinism, no leakage from the suffix, `depth:d` = order d, split extremes, unsupported specs refused |
 | `tests/corpus.rs` | All 25 corpus files at D = 5 with every method, in parallel threads, checking the round trip and both size checks (about 30 s), plus `heldout_bpb` of unshared specs pinned to `results/m1_check.csv`. It fails, rather than skips, if `data/` is missing |
-| `tests/reduce.rs` | The identities the root CLAUDE.md requires (identity group and `random:k` at k = n_ctx reproduce `none-frozen`, a collision-free `hash:K` reproduces `none`), hindsight loss against brute force, memory, group-file validation, the escape count by hand, `+partial`, the calibration run |
+| `tests/reduce.rs` | The identities the root CLAUDE.md requires (identity group and `random:k` at k = n_ctx reproduce `none-frozen`, a collision-free `hash:K` reproduces `none`), hindsight loss against brute force, memory (including the symmetric layout), group-file validation, the escape count by hand, `+partial`, the calibration run |
 | `tests/common/mod.rs` | The shared round-trip check used by both test files |
 
 

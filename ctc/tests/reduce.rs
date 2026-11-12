@@ -408,6 +408,72 @@ fn memory_constants_can_be_changed() {
     same_bits(a.suffix_bits, b.suffix_bits, "memory cannot change coding");
 }
 
+/// The symmetric layout (`static_frozen`): frozen ungrouped contexts pay the
+/// static map a grouping pays. An identity grouping is then `none-frozen`
+/// plus one escape counter per table, and nothing that still grows changes.
+#[test]
+fn static_frozen_charges_frozen_contexts_like_an_identity_grouping() {
+    let data = sample();
+    let sym = EvalOptions {
+        memory: MemoryModel {
+            static_frozen: true,
+            ..Default::default()
+        },
+        apply_at_start: false,
+    };
+    let eval = |s: &str, o: &EvalOptions| {
+        evaluate_with(&data, ORDER, split(&data), &reducer(&spec(s)), o).unwrap()
+    };
+    let default = EvalOptions::default();
+
+    let frozen = eval("none-frozen", &sym);
+    let n = frozen.n_ctx;
+    assert_eq!(
+        frozen.memory.top_ctx_bytes,
+        (n * (8 + ceil_log2(n))).div_ceil(8)
+    );
+    let frozen_default = eval("none-frozen", &default);
+    assert_eq!(frozen_default.memory.top_ctx_bytes, 8 * n);
+    assert_eq!(
+        frozen.memory.top_table_bytes,
+        frozen_default.memory.top_table_bytes
+    );
+    assert_eq!(frozen.memory.lower_bytes, frozen_default.memory.lower_bytes);
+    same_bits(
+        frozen.suffix_bits,
+        frozen_default.suffix_bits,
+        "memory cannot change coding",
+    );
+
+    let path = write_groups(&data, "identity_sym.tsv", |i| i as u64);
+    let identity = eval(&group_spec(&path, ""), &sym);
+    assert_eq!(identity.memory.top_ctx_bytes, frozen.memory.top_ctx_bytes);
+    assert_eq!(
+        identity.memory.total_bytes,
+        frozen.memory.total_bytes + 4 * n
+    );
+
+    // Pruning keeps m contexts: each pays 8 + ceil(log2 m) bits.
+    let pruned = eval("prune-count:2", &sym);
+    let m = pruned.n_groups;
+    assert!(0 < m && m < n);
+    assert_eq!(
+        pruned.memory.top_ctx_bytes,
+        (m * (8 + ceil_log2(m))).div_ceil(8)
+    );
+
+    // `none`, `depth`, `hash` and a grouping have nothing frozen and ungrouped.
+    let by_five = write_groups(&data, "by_five_sym.tsv", |i| (i % 5) as u64);
+    for s in [
+        "none".to_string(),
+        "depth:2".to_string(),
+        "hash:64".to_string(),
+        group_spec(&by_five, ""),
+    ] {
+        assert_eq!(eval(&s, &sym).memory, eval(&s, &default).memory, "{s}");
+    }
+}
+
 #[test]
 fn group_file_must_cover_exactly_the_prefix() {
     let data = sample();

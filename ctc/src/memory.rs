@@ -11,6 +11,13 @@
 //! - `hash:K`: K tables and nothing per context. A pruned context: 0.
 //! - A shared table (group, `random:` group or `hash:` slot) costs
 //!   `shared_table_extra` more, for its escape counter e_g.
+//! - `static_frozen` (off by default; a sensitivity option, Roy 2026-11-12):
+//!   a frozen ungrouped level (`none-frozen`, pruning) is as static as a
+//!   grouping, so charge its contexts the same static map, `group_check_bits +
+//!   ceil(log2 n)` bits each for n stored contexts, in place of `ctx_bytes`.
+//!   This is an abstraction with one bucket per information set, stored the
+//!   way the grouped one is. The default layout gives the compact map to
+//!   grouped contexts only, which favours grouping.
 
 use crate::model::{Model, TopLayout};
 
@@ -25,6 +32,10 @@ pub struct MemoryModel {
     pub map_factor: f64,
     /// Extra bytes per shared table, for its escape counter.
     pub shared_table_extra: u64,
+    /// Charge a frozen ungrouped order-D level the static map a grouping
+    /// gets (the symmetric layout). Orders below D and `none` keep growing,
+    /// so they always pay `ctx_bytes`.
+    pub static_frozen: bool,
 }
 
 impl Default for MemoryModel {
@@ -36,6 +47,7 @@ impl Default for MemoryModel {
             group_check_bits: 8,
             map_factor: 1.0,
             shared_table_extra: 4,
+            static_frozen: false,
         }
     }
 }
@@ -66,6 +78,14 @@ impl MemoryModel {
         n_tables * self.table_base + n_syms * self.table_per_sym
     }
 
+    /// Bytes of a static function from `n_keys` contexts to one of
+    /// `n_targets` tables: a check plus the table id per context, no keys.
+    fn static_map(&self, n_keys: u64, n_targets: u64) -> u64 {
+        let bits_each = self.group_check_bits + ceil_log2(n_targets);
+        let map_bits = n_keys as f64 * bits_each as f64 * self.map_factor;
+        (map_bits / 8.0).ceil() as u64
+    }
+
     /// Memory of `model` as it stands, for requested order D = `order`. A
     /// `depth:d` model has no order-D level, so all of it counts as lower.
     pub fn report(&self, model: &Model, order: usize) -> MemoryReport {
@@ -81,8 +101,16 @@ impl MemoryModel {
         }
         if model.order() == order {
             match model.top_layout() {
-                TopLayout::Ungrouped { n_ctx, n_syms } => {
-                    r.top_ctx_bytes = n_ctx * self.ctx_bytes;
+                TopLayout::Ungrouped {
+                    n_ctx,
+                    n_syms,
+                    frozen,
+                } => {
+                    r.top_ctx_bytes = if frozen && self.static_frozen {
+                        self.static_map(n_ctx, n_ctx)
+                    } else {
+                        n_ctx * self.ctx_bytes
+                    };
                     r.top_table_bytes = self.tables(n_ctx, n_syms);
                 }
                 TopLayout::Grouped {
@@ -92,9 +120,8 @@ impl MemoryModel {
                     grown_ctx,
                     grown_syms,
                 } => {
-                    let bits_each = self.group_check_bits + ceil_log2(n_groups);
-                    let map_bits = n_mapped as f64 * bits_each as f64 * self.map_factor;
-                    r.top_ctx_bytes = (map_bits / 8.0).ceil() as u64 + grown_ctx * self.ctx_bytes;
+                    r.top_ctx_bytes =
+                        self.static_map(n_mapped, n_groups) + grown_ctx * self.ctx_bytes;
                     r.top_table_bytes = self.tables(n_groups, group_syms)
                         + n_groups * self.shared_table_extra
                         + self.tables(grown_ctx, grown_syms);
@@ -170,6 +197,35 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(mm.report(&m, 1).top_ctx_bytes, 3);
+    }
+
+    /// The symmetric layout: a frozen ungrouped level pays the static map a
+    /// grouping pays, 2 * (8 + 1) bits = 3 bytes here in place of 2 * 8
+    /// bytes. A level that still grows, and the orders below D, do not change.
+    #[test]
+    fn static_frozen_by_hand() {
+        let mut m = Model::new(1);
+        for &x in b"abab" {
+            m.prepare();
+            m.update(x);
+        }
+        let sym = MemoryModel {
+            static_frozen: true,
+            ..Default::default()
+        };
+        assert_eq!(sym.report(&m, 1), MemoryModel::default().report(&m, 1));
+        m.freeze_top();
+        let r = sym.report(&m, 1);
+        assert_eq!(r.top_ctx_bytes, 3);
+        assert_eq!(r.top_table_bytes, 16);
+        assert_eq!(r.lower_bytes, 20);
+        assert_eq!(MemoryModel::default().report(&m, 1).top_ctx_bytes, 16);
+        // The map factor applies to it as it does to a grouping's map.
+        let mm = MemoryModel {
+            map_factor: 1.23,
+            ..sym
+        };
+        assert_eq!(mm.report(&m, 1).top_ctx_bytes, 3); // ceil(18 * 1.23 / 8)
     }
 
     /// K slots are all charged, used or not; contexts cost nothing.

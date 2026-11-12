@@ -196,8 +196,14 @@ enum TopMode {
 /// What the order-D level currently stores, for the memory model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TopLayout {
-    /// Stored contexts, each with its own table.
-    Ungrouped { n_ctx: u64, n_syms: u64 },
+    /// Stored contexts, each with its own table. `frozen` says that no
+    /// context can be added any more (`none-frozen`, pruning), so the set of
+    /// keys is as static as a grouping's.
+    Ungrouped {
+        n_ctx: u64,
+        n_syms: u64,
+        frozen: bool,
+    },
     /// `n_mapped` contexts share `n_groups` tables holding `group_syms`
     /// symbols; `+grow` contexts first seen later are stored on their own.
     Grouped {
@@ -478,7 +484,11 @@ impl Model {
         }
         let Some((base, k)) = self.groups else {
             let (n_ctx, n_syms) = self.level_size(self.order);
-            return TopLayout::Ungrouped { n_ctx, n_syms };
+            return TopLayout::Ungrouped {
+                n_ctx,
+                n_syms,
+                frozen: self.top_mode == TopMode::Frozen,
+            };
         };
         let in_group = |i: u32| i >= base && i < base + k;
         let group_syms = self

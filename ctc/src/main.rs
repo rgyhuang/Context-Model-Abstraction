@@ -13,7 +13,8 @@ const USAGE: &str = "\
 usage:
   ctc counts FILE [--order D] [--split S] -o OUT.tsv
   ctc eval FILE [--order D] [--split S] [--reduce SPEC] [--seed N] [--json]
-           [--mem-ctx-bytes N] [--mem-map-factor F] [--apply-at-start]
+           [--mem-ctx-bytes N] [--mem-map-factor F] [--mem-static-frozen]
+           [--apply-at-start]
   ctc compress IN OUT [--order D] [--split S] [--reduce SPEC] [--seed N]
            [--no-verify] [--json]
   ctc decompress IN OUT [--order D] [--reduce SPEC]
@@ -175,7 +176,7 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
             "--mem-ctx-bytes",
             "--mem-map-factor",
         ],
-        &["--json", "--apply-at-start"],
+        &["--json", "--apply-at-start", "--mem-static-frozen"],
     )?;
     let file = &a.positional(1)?[0];
     let (order, split, spec) = (a.order()?, a.split()?, a.reduce()?);
@@ -183,6 +184,7 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
     let memory = MemoryModel {
         ctx_bytes: a.get("--mem-ctx-bytes", MemoryModel::default().ctx_bytes)?,
         map_factor: a.get("--mem-map-factor", MemoryModel::default().map_factor)?,
+        static_frozen: a.flag("--mem-static-frozen"),
         ..MemoryModel::default()
     };
     let options = EvalOptions {
@@ -228,6 +230,7 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
         .int("mem_group_bits", memory.group_check_bits)
         .int("mem_shared_extra", memory.shared_table_extra)
         .num("mem_map_factor", Some(memory.map_factor))
+        .bool("mem_static_frozen", memory.static_frozen)
         .bool("apply_at_start", options.apply_at_start)
         .int("effective_order", r.effective_order as u64)
         .str("git_rev", ctc::GIT_REV)
