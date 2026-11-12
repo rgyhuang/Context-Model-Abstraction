@@ -15,7 +15,9 @@ Roy Huang's final project for CMU 15-888 Computational Game Solving (Fall 2026):
 
 ## Deadlines
 - **Fri Nov 13, 2026: results freeze.** All numbers and plots final; nothing new after this.
-- Mon Nov 16: course final exam. Presentations Nov 18 – Dec 2 (slot not yet assigned). Report due date not posted.
+- Mon Nov 16: course final exam.
+- **Mon Nov 23: Roy's presentation** (lecture 24, third of three talks): 20 minutes, then 7 for Q&A and feedback. Outline: `docs/presentation-outline.md`.
+- **Thu Dec 10: write-up due.** It must declare AI use explicitly (course policy). Dates from the course page, checked 2026-11-12.
 - Batch questions for Roy at the top of `docs/progress.md`; don't block on answers.
 
 ## Ground rules
@@ -54,7 +56,7 @@ docs/            proposal.tex, progress.md, results.md
   - If downloads are blocked, ask Roy to copy the files into `data/`.
 - CLI (keep this list in sync with the code; defaults `--order 5 --split 0.5 --reduce none --seed 0`):
   - `ctc counts FILE --order D --split 0.5 -o counts.tsv`: order-D counts from the prefix (TSV, one line per context: its bytes in hex, oldest first, then `SS:count` fields with SS the next byte in hex; contexts and symbols sorted)
-  - `ctc eval FILE --order D --split 0.5 --reduce SPEC --seed S --json`: ideal code length and all metrics, no coder. `--mem-ctx-bytes N` and `--mem-map-factor F` change the memory-model constants for the sensitivity plots; `--apply-at-start` applies a `group:` file from the first byte (calibration only)
+  - `ctc eval FILE --order D --split 0.5 --reduce SPEC --seed S --json`: ideal code length and all metrics, no coder. `--mem-ctx-bytes N` and `--mem-map-factor F` change the memory-model constants for the sensitivity plots, and `--mem-static-frozen` turns on the symmetric layout (see Memory model); `--apply-at-start` applies a `group:` file from the first byte (calibration only)
   - `ctc compress IN OUT --order D --split 0.5 --reduce SPEC --seed S`: decodes its output in memory and compares before writing (`--no-verify` skips that)
   - `ctc decompress IN OUT --order D --reduce SPEC`: reads D, SPEC, the split and the seed from the header and checks D and SPEC if given. A `group:` file is side information: pass the same `--reduce group:FILE.tsv` (checked against a hash in the header)
   - `ctc check FILE --order D --split 0.5 --reduce SPEC --seed S --json`: in-memory round trip plus the size checks (real vs `eval`, real vs the quantized code length)
@@ -82,7 +84,7 @@ docs/            proposal.tex, progress.md, results.md
 - Seed-dependent methods (k-means++, `random:k`) run with 3 seeds; plot the mean with a min–max band and keep every seed's row in the CSV.
 - Run the grid on all 25 Calgary and Canterbury files (24 distinct; `ptt5` = `pic`); run enwik8 (or its first 10^7 bytes) only for finalists. Report text and binary files separately (binary: geo, obj1, obj2, pic, kennedy.xls, ptt5, sum).
 - **Two orders, pre-registered 2026-11-02 (before any grouping result): D = 5 is primary, D = 4 is the secondary run.** M1 showed that at D = 5 `depth:4` beats `none` on 14 of 24 files (text mean 2.067 vs 2.076 bpb with the floor charged; 16 of 24 and 2.094 vs 2.118 before it): the order-5 level is roughly neutral on these small files (context dilution, the RQ3 effect), so at D = 5 RQ1 and RQ3 coincide, grouping must beat `depth:D−1`, and most order-5 contexts are singletons whose distances are noise. At D = 4 `none` beats `depth:3` by ~6% on text (2.067 vs 2.195), giving RQ1 its classic memory-vs-bpb trade-off and better-populated contexts for RQ2. Report both; do not pick the order after seeing grouping results. On every plot mark `depth:D−1` as the point to beat.
-- CSV columns: file, method, distance, clustering, bucket_L, k, alpha, order, split, heldout_bpb, hindsight_loss_bits, memory_bytes, n_ctx, n_distinct, n_groups, mem_ctx_bytes, mem_table_base, mem_table_per_sym, mem_group_bits, seed, git_rev, runtime_s. (`n_distinct` = distinct next-byte distributions after the lossless pre-pass; the `mem_*` columns are the memory-model constants.)
+- CSV columns: file, method, distance, clustering, bucket_L, k, alpha, order, split, heldout_bpb, hindsight_loss_bits, memory_bytes, n_ctx, n_distinct, n_groups, mem_ctx_bytes, mem_table_base, mem_table_per_sym, mem_group_bits, seed, git_rev, runtime_s. (`n_distinct` = distinct next-byte distributions after the lossless pre-pass; the `mem_*` columns are the memory-model constants. The grid also writes `mem_map_factor`, `mem_shared_extra`, `mem_static_frozen` and, for a config with `[[memory]]` variants, the variant's tag in `mem_variant`.)
 
 ## Memory model (defaults)
 Memory is modeled, not measured. Implement with ordinary maps, but charge this compact layout:
@@ -90,6 +92,7 @@ Memory is modeled, not measured. Implement with ordinary maps, but charge this c
 - A grouped context: 8 + ⌈log2 k⌉ bits (an 8-bit check plus the group id in a static function that stores no keys), plus one table per group. This is the information-theoretic size; ribbon retrieval (BuRR, Dillinger et al. 2022) gets within ~1% of it, a classic Bloomier filter needs ~1.23×. The implementation uses an exact map, so the check byte's 1/256 false-positive rate on unseen contexts is not simulated.
 - `hash:K`: K tables and nothing per context. A pruned context: 0. Orders below D cost the same in every method.
 - Write the constants into each CSV (the `mem_*` columns). Before the freeze, redo the main plot with 4 and 16 bytes of per-context overhead and with the 1.23× map factor.
+- **Symmetric layout, a sensitivity option only** (`--mem-static-frozen`, added 2026-11-12 on Roy's go-ahead; the defaults above are unchanged). The default gives the compact static map to grouped contexts alone, although a frozen ungrouped level (`none-frozen`, pruning) is just as static after the split. With the option on, those contexts are charged 8 + ⌈log2 n⌉ bits each for n stored contexts instead of 8 bytes. Orders below D and `none` keep growing, so they always pay the 8 bytes. The grid runs it as the `static` memory variant (`configs/m4_mem_*.toml`).
 
 ## Methods
 Baselines: `none` (unbounded), `none-frozen`, `depth:d`, `prune-count:m` (drop contexts seen fewer than m times), `prune-greedy:n` (drop the n contexts with the smallest N_s·KL(p_s ‖ p_parent); Bartlett et al. 2010 delete the leaf context whose removal least lowers the likelihood of the data so far, and every order-D context is a leaf here), `hash:K` (direct hashing) and `random:k` (random groups with the same map cost, the control for RQ2).
@@ -98,6 +101,7 @@ Distances between order-D contexts s and t (p = empirical next-byte distribution
 - **EMD, distribution-aware** (Johanson et al. 2013; Ganzfried & Sandholm 2014). With a 0/1 ground metric it is just total variation, so use one of:
   - byte order: Σ_i |CDF_p(i) − CDF_q(i)| (the 1-D closed form the poker papers use on equity histograms)
   - a class tree: byte → case pair (`a`/`A`; other bytes are their own node) → class {letter, digit, whitespace, punctuation, control, high (≥ 0x80)} → root. EMD under a tree metric is Σ over edges of w_e·|P(subtree) − Q(subtree)|. Default edge weights 1; record them. Both cost O(256).
+  - `emd_succ`, a ground distance from the game instead of a hand-made tree (added 2026-11-12): the next-round state after next byte b is summarized by the model's order-1 prediction after b (from the prefix), the ground distance between two bytes is the L1 distance between those predictions, and an average-linkage tree over the bytes makes it a tree metric so the closed form above applies. This is one step of the potential-aware idea (Ganzfried & Sandholm 2014: ground distance between next-round cluster means), not the P2 algorithm: the successor is abstracted to its last byte and nothing is iterated. k-means only.
 - **OCHS-style + L2** (Johanson et al. 2013): p's mass on the tree's class nodes (a short vector, like OCHS's 8 opponent clusters), compared with L2.
 - **Merge cost in bits**, the counterpart of Kroer & Sandholm's (2016) bound-minimizing distance (there, the increase in the bound is the clustering distance).
   - Hindsight: N_g H(p_g) − N_s H(p_s) − N_t H(p_t) ≥ 0, which equals N_g × weighted Jensen–Shannon divergence (Slonim & Tishby 1999).

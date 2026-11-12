@@ -5,6 +5,7 @@
 | `proposal.tex` | The approved proposal (Oct 9, 2026). Treat it as read-only: it is the record of what was proposed. Plan changes go in the root `CLAUDE.md` and `progress.md` |
 | `progress.md` | The running log. Read it at the start of every session and update it at the end (root CLAUDE.md) |
 | `results.md` | Due in M5 (Nov 12–13): one paragraph per research question. Not created yet |
+| `presentation-outline.md` | Slide-by-slide outline for the Nov 23 talk (drafted 2026-11-12). `[MISSING]` marks results that do not exist yet; *(ad hoc)* marks tallies no committed code produces yet |
 
 ## Keeping `progress.md`
 
