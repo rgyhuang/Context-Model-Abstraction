@@ -251,6 +251,12 @@ def fig_rq1_text(out: Path, N: Numbers) -> None:
         N.add(f"D={order}: prune-then-group control (m>=3): agglomerative {cb.heldout_bpb:.3f} at {cb.mem_mb:.2f} MB; "
               f"k-means/EMD {kmc.heldout_bpb:.3f} at {kmc.mem_mb:.2f} MB. k-means/EMD without it, k=n_distinct/2: "
               f"{km.heldout_bpb:.3f} at {km.mem_mb:.2f} MB")
+        flat = line(fine, "text", "agglomerative/adaptive α=0.00390625 L=0")
+        fb = flat.loc[flat.heldout_bpb.idxmin()]
+        N.add(f"D={order}: flat adaptive-cost grouping above k=n_distinct/2: "
+              + ", ".join(f"{r.heldout_bpb:.3f}@k={r.point}n" for r in flat.sort_values("n_groups").itertuples())
+              + f"; best {fb.heldout_bpb:.3f} at k={fb.point} n_distinct against {pre.iloc[0].heldout_bpb:.3f} for its own "
+              f"(L=0) pre-pass {src(f'm4_fine_d{order}')}")
         monotone = bool((np.diff(g.sort_values("n_groups")["heldout_bpb"]) <= 1e-9).all())
         N.add(f"D={order}: grouping's bpb falls with every increase in the number of tables (no interior optimum): {monotone}")
     axes[0].set_ylabel("held-out bits per byte")
@@ -398,6 +404,10 @@ def fig_distances(out: Path, N: Numbers) -> None:
                                                                          if r.n_seeds > 1 else " (1 seed)")
                                   for r in u.itertuples())
                       + " " + src(*sorted(set(u["source"]))))
+    for order in (5, 4):
+        t = distance_table(order, "text").set_index(["distance", "point"])["heldout_bpb"]
+        N.add(f"D={order} text, emd_succ minus emd_tree: "
+              + ", ".join(f"k=n_distinct*{pt} {t[('emd_succ', pt)] - t[('emd_tree', pt)]:+.4f}" for pt in ("0.5", "0.25", "0.125")))
     s = summary("m3_d5")
     for pt in ("0.03125", "0.015625"):
         a = point(s, "text", "agglomerative/hindsight L=0", pt).heldout_bpb
@@ -637,6 +647,8 @@ def fig_kennedy(out: Path, N: Numbers) -> None:
               f"{int(plateau.n_groups.max())} tables, at {plateau.mem_mb.min():.2f}-{plateau.mem_mb.max():.2f} MB "
               f"({100 * plateau.mem_mb.max() / none.mem_mb:.0f}% of none's memory); all sizes: "
               + ", ".join(f"{int(r.n_groups)}:{r.heldout_bpb:.3f}" for r in g1.itertuples()))
+        N.add(f"D={order}: hindsight loss on that plateau {plateau.hindsight_bpb.min():.3f}-{plateau.hindsight_bpb.max():.3f} "
+              f"bits per prefix byte; of the L=1 lossless pre-pass 0")
         N.add(f"D={order}: lossless pre-pass " + "; ".join(
             f"L={int(r.bucket_L)} {int(r.n_groups)} tables {r.heldout_bpb:.3f}" for r in pre.itertuples())
             + f". Flat (L=0) agglomerative best {g0.heldout_bpb.min():.3f}; k-means/KL L=1 "

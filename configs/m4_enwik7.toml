@@ -1,5 +1,5 @@
 # M4: the first 10^7 bytes of enwik8, for the finalists only (CLAUDE.md,
-# Evaluation protocol). Twenty times the largest corpus file, so the order-5
+# Evaluation protocol). Ten times the largest corpus file, so the order-5
 # contexts are far better populated. k-means is left out: its cost grows with
 # points x k and would take hours here; agglomerative yields every k in one run.
 name = "m4_enwik7"
