@@ -409,6 +409,19 @@ def spec_of(job: Job, work: Path) -> str:
             + ("+partial" if job.min_count > 1 else ""))
 
 
+def hindsight_tolerance(loss_bits: float, prefix_bytes: int) -> float:
+    """How far the Python and ctc hindsight losses may differ, in bits.
+
+    Each is a difference of two entropy sums of up to 8 bits per prefix byte,
+    so its rounding error grows with the prefix even when the loss is exactly
+    0: on enwik7's lossless pre-pass (5 x 10^6 prefix bytes) ctc gives 1.7e-6
+    bits and Python 9e-10. The second term allows 1e-11 of that scale (4e-4
+    bits there, 4e-6 on a 100 KB file); a real disagreement, one context in a
+    different group, moves the loss by far more.
+    """
+    return 1e-6 * max(1.0, abs(loss_bits)) + 1e-11 * 8 * prefix_bytes
+
+
 def run_job(job: Job, work: Path, mem_args: list[str], py_hindsight: float | None,
             cluster_s: float | None = None) -> dict:
     """One `ctc eval`. ``mem_args`` are the memory flags for this job's variant."""
@@ -428,7 +441,7 @@ def run_job(job: Job, work: Path, mem_args: list[str], py_hindsight: float | Non
     )
     if py_hindsight is not None:
         ctc_h = float(j["hindsight_loss_bits"])
-        if abs(ctc_h - py_hindsight) > 1e-6 * max(1.0, abs(ctc_h)):
+        if abs(ctc_h - py_hindsight) > hindsight_tolerance(ctc_h, int(j["prefix_bytes"])):
             raise RuntimeError(f"hindsight mismatch for {spec}: ctc {ctc_h} vs python {py_hindsight}")
     return row
 

@@ -208,6 +208,15 @@ def test_m4_configs_parse():
         assert plan.files and (plan.baselines or plan.groupings), path.name
 
 
+def test_hindsight_tolerance_scales_with_the_prefix():
+    # Small files keep the old bound almost unchanged; a 5 MB prefix allows the
+    # rounding noise seen on enwik7 and still rejects a one-bit disagreement.
+    assert grid.hindsight_tolerance(0.0, 50_000) == pytest.approx(1e-6 + 4e-6)
+    assert grid.hindsight_tolerance(2e6, 50_000) == pytest.approx(2.0, rel=1e-3)
+    enwik7 = grid.hindsight_tolerance(1.7e-6, 5_000_000)
+    assert 1.7e-6 < enwik7 < 1e-3
+
+
 def test_adaptive_grouping_without_alpha_uses_the_default():
     plan = partial_plan()
     plan.groupings = [{"clustering": "agglomerative", "distance": "adaptive"}]
