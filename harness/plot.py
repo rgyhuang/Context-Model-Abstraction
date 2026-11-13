@@ -72,10 +72,14 @@ def series_name(r: pd.Series) -> str:
 
 
 def load(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path)
+    return prepare(pd.read_csv(path))
+
+
+def prepare(df: pd.DataFrame) -> pd.DataFrame:
+    """Grid rows ready to aggregate: one order and one memory variant at a time."""
     df = df[~df["file"].isin(DUPLICATE_FILES)].copy()
     for c in ("distance", "clustering", "k_of"):
-        df[c] = df[c].fillna("")
+        df[c] = df[c].astype(object).fillna("")  # an all-blank column is read as float
     if "min_count" not in df:  # CSVs from before the +partial control
         df["min_count"] = 1
     if "mem_variant" in df and df["mem_variant"].fillna("").nunique() > 1:
