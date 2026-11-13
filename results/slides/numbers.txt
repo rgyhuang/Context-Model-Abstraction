@@ -1,0 +1,164 @@
+Numbers quoted in docs/presentation-outline.md, written by harness.slides.
+bpb = heldout bits per byte; memory in MB (10^6 bytes) of the modeled layout.
+
+Corpus
+------
+binary: 6 distinct files, 1,951,918 bytes; largest: kennedy.xls 53%, pic 26%, obj2 13%; order-5 contexts at the split 272,647, distinct distributions among them 8,410 (3%) [m3_d5.csv @ 2de940178142]
+text: 18 distinct files, 3,487,272 bytes; largest: book1 22%, book2 18%, plrabn12.txt 14%; order-5 contexts at the split 473,049, distinct distributions among them 63,265 (13%) [m3_d5.csv @ 2de940178142]
+kennedy.xls: 123,444 order-5 contexts at the split, 594 distinct distributions
+
+Binary, D=5 and D=4: best point per method
+------------------------------------------
+D=5 none: 1.872 at 19.82 MB
+D=5 none-frozen: 1.856 at 16.10 MB
+D=5 prune-greedy: 1.841 at 11.72 MB
+D=5 prune-count: 1.844 at 11.62 MB
+D=5 agglomerative/hindsight L=1: 1.826 at 12.21 MB
+D=5 lossless: 1.879 at 12.24 MB
+D=5 random: 1.867 at 14.56 MB
+D=5 hash: 2.063 at 14.28 MB
+D=4 none: 1.881 at 11.40 MB
+D=4 none-frozen: 1.867 at 8.77 MB
+D=4 prune-greedy: 1.853 at 5.76 MB
+D=4 prune-count: 1.855 at 5.89 MB
+D=4 agglomerative/hindsight L=1: 1.844 at 5.81 MB
+D=4 lossless: 1.897 at 5.89 MB
+D=4 random: 1.883 at 7.55 MB
+D=4 hash: 2.000 at 7.33 MB
+
+Memory of the unbounded model (none) at D=5
+-------------------------------------------
+text: 24.85 MB = orders 0-4 11.69 (47%) + order-5 keys 5.76 (23%) + order-5 tables 7.39 (30%) [m3_d5.csv @ 2de940178142]
+binary: 19.82 MB = orders 0-4 11.40 (57%) + order-5 keys 3.97 (20%) + order-5 tables 4.45 (22%) [m3_d5.csv @ 2de940178142]
+
+RQ1, text, D=5: similarity against blind sharing
+------------------------------------------------
+grouping at k=n_distinct/2: 2.099 at 14.03 MB; random at k=n_ctx/2: 2.236 at 18.22 MB; hash at K=n_ctx/2: 2.523 at 17.67 MB [m3_d5.csv @ 2de940178142]
+random, every size: 2.892@13.84, 2.806@14.47, 2.692@15.23, 2.553@16.05, 2.398@16.97, 2.236@18.22
+hash, every size: 3.134@12.91, 3.056@13.57, 2.946@14.41, 2.818@15.36, 2.672@16.37, 2.523@17.67
+
+RQ1, text (18 files): grouping against pruning at equal memory
+--------------------------------------------------------------
+D=5: none 2.079 at 24.85 MB; none-frozen 2.084 at 20.79; depth:4 2.078 at 11.69 (the floor) [m3_d5.csv @ 2de940178142]
+D=5: prune-greedy best 2.053 at 13.28 MB; whole curve 2.059@12.01, 2.056@12.24, 2.053@12.62, 2.053@13.28, 2.057@14.46, 2.067@16.66
+D=5: grouping (agglomerative, hindsight cost, L=1): k=n_distinct/2 2.099 at 14.03 MB; best over all k 2.094 at 15.43 MB (99251 tables); whole curve 2.426@12.75, 2.284@12.85, 2.220@12.98, 2.155@13.17, 2.110@13.50, 2.099@14.03, 2.098@14.22, 2.097@14.45, 2.097@14.78, 2.096@15.09, 2.094@15.31, 2.094@15.41, 2.094@15.43 [m3_d5.csv @ 2de940178142, m4_fine_d5.csv @ 70fe5c1cd666]
+D=5: lossless pre-pass by bucket level: L=0 2.105 at 14.79 MB; L=1 2.094 at 15.44 MB; L=2 2.086 at 16.45 MB [m4_fine_d5.csv @ 70fe5c1cd666]
+D=5: prune-then-group control (m>=3): agglomerative 2.084 at 13.12 MB; k-means/EMD 2.080 at 13.04 MB. k-means/EMD without it, k=n_distinct/2: 2.092 at 14.00 MB
+D=5: flat adaptive-cost grouping above k=n_distinct/2: 2.097@k=0.5n, 2.095@k=0.6n, 2.095@k=0.7n, 2.095@k=0.8n, 2.096@k=0.9n; best 2.095 at k=0.7 n_distinct against 2.105 for its own (L=0) pre-pass [m4_fine_d5.csv @ 70fe5c1cd666]
+D=5: grouping's bpb falls with every increase in the number of tables (no interior optimum): True
+D=4: none 2.078 at 11.69 MB; none-frozen 2.097 at 9.78; depth:3 2.265 at 4.28 (the floor) [m3_d4.csv @ 2de940178142]
+D=4: prune-greedy best 2.091 at 7.43 MB; whole curve 2.194@4.46, 2.169@4.61, 2.141@4.88, 2.117@5.34, 2.099@6.11, 2.091@7.43
+D=4: grouping (agglomerative, hindsight cost, L=1): k=n_distinct/2 2.142 at 6.06 MB; best over all k 2.115 at 7.24 MB (88401 tables); whole curve 2.708@4.92, 2.482@5.00, 2.383@5.12, 2.284@5.27, 2.195@5.54, 2.142@6.06, 2.136@6.24, 2.129@6.45, 2.124@6.73, 2.118@7.02, 2.116@7.17, 2.115@7.23, 2.115@7.24 [m3_d4.csv @ 2de940178142, m4_fine_d4.csv @ 70fe5c1cd666]
+D=4: lossless pre-pass by bucket level: L=0 2.129 at 6.76 MB; L=1 2.115 at 7.24 MB; L=2 2.103 at 7.98 MB [m4_fine_d4.csv @ 70fe5c1cd666]
+D=4: prune-then-group control (m>=3): agglomerative 2.137 at 5.62 MB; k-means/EMD 2.138 at 5.55 MB. k-means/EMD without it, k=n_distinct/2: 2.140 at 6.03 MB
+D=4: flat adaptive-cost grouping above k=n_distinct/2: 2.143@k=0.5n, 2.138@k=0.6n, 2.134@k=0.7n, 2.130@k=0.8n, 2.127@k=0.9n; best 2.127 at k=0.9 n_distinct against 2.129 for its own (L=0) pre-pass [m4_fine_d4.csv @ 70fe5c1cd666]
+D=4: grouping's bpb falls with every increase in the number of tables (no interior optimum): True
+
+Learner against abstraction: stock blend (m3_d5_wb) to escape count (m3_d5), text
+---------------------------------------------------------------------------------
+D=5: lossless pre-pass 2.255 -> 2.105; its excess over none-frozen (2.084) +0.171 -> +0.021, so 88% of it was the blend [m3_d5_wb.csv @ af0e6208dc2c, m3_d5.csv @ 2de940178142]
+D=5: k-means/EMD at k=n_distinct/2 2.199 -> 2.092; its gap to prune-greedy's best (2.053) +0.146 -> +0.039 (73% removed). Agglomerative/hindsight L=1: 2.212 -> 2.099, gap +0.159 -> +0.046 (71% removed)
+D=4: lossless pre-pass 2.208 -> 2.129; its excess over none-frozen (2.097) +0.111 -> +0.032, so 71% of it was the blend [m3_d4_wb.csv @ af0e6208dc2c, m3_d4.csv @ 2de940178142]
+D=4: k-means/EMD at k=n_distinct/2 2.192 -> 2.140; its gap to prune-greedy's best (2.091) +0.101 -> +0.049 (52% removed). Agglomerative/hindsight L=1: 2.197 -> 2.142, gap +0.106 -> +0.051 (52% removed)
+
+RQ2: k-means at L=1, by distance
+--------------------------------
+D=5 text, k=n_distinct*0.5: l2 2.088 (1 seed), emd_succ 2.091 (seeds 2.091-2.092), emd_tree 2.092 (seeds 2.092-2.092), l1 2.093 (1 seed), kl 2.101 (seeds 2.100-2.101), emd_byte 2.121 (1 seed), ochs_l2 2.221 (seeds 2.221-2.221) [m3_d5.csv @ 2de940178142, m3_d5_dist.csv @ 2de940178142, m4_dist_d5.csv @ 70fe5c1cd666]
+D=5 text, k=n_distinct*0.125: emd_tree 2.140 (seeds 2.139-2.141), l1 2.140 (1 seed), l2 2.143 (1 seed), emd_succ 2.149 (seeds 2.148-2.149), kl 2.165 (seeds 2.163-2.166), emd_byte 2.241 (1 seed), ochs_l2 2.451 (seeds 2.450-2.452) [m3_d5.csv @ 2de940178142, m3_d5_dist.csv @ 2de940178142, m4_dist_d5.csv @ 70fe5c1cd666]
+D=5 binary, k=n_distinct*0.5: l2 1.936 (1 seed), l1 1.939 (1 seed), emd_tree 1.940 (seeds 1.940-1.940), kl 1.941 (seeds 1.941-1.942), emd_succ 1.942 (seeds 1.941-1.942), emd_byte 1.946 (1 seed), ochs_l2 1.995 (seeds 1.995-1.995) [m3_d5.csv @ 2de940178142, m3_d5_dist.csv @ 2de940178142, m4_dist_d5.csv @ 70fe5c1cd666]
+D=5 binary, k=n_distinct*0.125: l1 2.054 (1 seed), l2 2.054 (1 seed), emd_succ 2.054 (seeds 2.054-2.055), emd_tree 2.055 (seeds 2.055-2.056), kl 2.056 (seeds 2.055-2.056), emd_byte 2.057 (1 seed), ochs_l2 2.063 (seeds 2.063-2.063) [m3_d5.csv @ 2de940178142, m3_d5_dist.csv @ 2de940178142, m4_dist_d5.csv @ 70fe5c1cd666]
+D=4 text, k=n_distinct*0.5: l2 2.139 (1 seed), emd_tree 2.140 (seeds 2.140-2.140), l1 2.141 (1 seed), emd_succ 2.142 (seeds 2.142-2.142), kl 2.152 (seeds 2.150-2.153), emd_byte 2.190 (1 seed), ochs_l2 2.414 (seeds 2.413-2.414) [m3_d4.csv @ 2de940178142, m4_dist_d4.csv @ 70fe5c1cd666]
+D=4 text, k=n_distinct*0.125: emd_tree 2.242 (seeds 2.241-2.244), l1 2.243 (1 seed), l2 2.247 (1 seed), emd_succ 2.256 (seeds 2.255-2.257), kl 2.290 (seeds 2.289-2.291), emd_byte 2.396 (1 seed), ochs_l2 2.678 (seeds 2.677-2.678) [m3_d4.csv @ 2de940178142, m4_dist_d4.csv @ 70fe5c1cd666]
+D=4 binary, k=n_distinct*0.5: l2 1.953 (1 seed), l1 1.956 (1 seed), emd_tree 1.956 (seeds 1.956-1.957), kl 1.958 (seeds 1.958-1.958), emd_byte 1.964 (1 seed), emd_succ 1.979 (seeds 1.958-1.991), ochs_l2 2.054 (seeds 2.054-2.054) [m3_d4.csv @ 2de940178142, m4_dist_d4.csv @ 70fe5c1cd666]
+D=4 binary, k=n_distinct*0.125: emd_succ 2.140 (seeds 2.140-2.141), l1 2.141 (1 seed), l2 2.142 (1 seed), emd_tree 2.143 (seeds 2.142-2.143), kl 2.147 (seeds 2.144-2.150), emd_byte 2.148 (1 seed), ochs_l2 2.153 (seeds 2.152-2.153) [m3_d4.csv @ 2de940178142, m4_dist_d4.csv @ 70fe5c1cd666]
+D=5 text, emd_succ minus emd_tree: k=n_distinct*0.5 -0.0006, k=n_distinct*0.25 +0.0025, k=n_distinct*0.125 +0.0083
+D=4 text, emd_succ minus emd_tree: k=n_distinct*0.5 +0.0020, k=n_distinct*0.25 +0.0052, k=n_distinct*0.125 +0.0136
+recall, D=5 text, k=n_distinct*0.03125: agglomerative L=0 hindsight 2.147, adaptive(1/256) 2.149; k-means/EMD L=1 2.287 [m3_d5.csv @ 2de940178142]
+recall, D=5 text, k=n_distinct*0.015625: agglomerative L=0 hindsight 2.198, adaptive(1/256) 2.201; k-means/EMD L=1 2.455 [m3_d5.csv @ 2de940178142]
+alpha, D=5 text, k=n_distinct/2: 1/256 2.097, 1/2 (KT) 2.149, difference +0.052
+alpha, D=5 binary, k=n_distinct/2: 1/256 1.880, 1/2 (KT) 1.889, difference +0.009
+alpha, D=4 text, k=n_distinct/2: 1/256 2.143, 1/2 (KT) 2.251, difference +0.109
+alpha, D=4 binary, k=n_distinct/2: 1/256 1.901, 1/2 (KT) 1.910, difference +0.009
+
+emd_succ: the learned ground distance
+-------------------------------------
+book1, prefix order-1 counts: 79 next bytes, 154 tree edges; correlation of tree path distances with the L1 distances they approximate (cophenetic): 0.795 [ctc counts --order 1 --split 0.5 data/calgary/book1; harness.distances.successor_tree]
+leaf order, left to right: < j Q q 0 5 8 7 9 6 3 4 1 2 x1a = + > " E ' K ) I , : ; . ! ? - n P d y f g s e k O F M B G C J T W S t V Y v H z c b p l r w h m D N L R x U X ( newline space A o i a u
+
+Hindsight loss against held-out excess over none-frozen (Spearman rank correlation)
+-----------------------------------------------------------------------------------
+D=5 text: all 91 points +0.93, kmeans +1.00, agglomerative +0.90, prune-count -0.94, prune-greedy -0.20 [m3_d5.csv @ 2de940178142]
+D=5 binary: all 91 points +0.76, kmeans +1.00, agglomerative +0.82, prune-count -0.94, prune-greedy -0.60 [m3_d5.csv @ 2de940178142]
+D=4 text: all 91 points +0.97, kmeans +0.99, agglomerative +0.98, prune-count +1.00, prune-greedy +1.00 [m3_d4.csv @ 2de940178142]
+D=4 binary: all 91 points +0.84, kmeans +1.00, agglomerative +0.82, prune-count +1.00, prune-greedy -0.03 [m3_d4.csv @ 2de940178142]
+
+RQ3: against the unbounded model, per file (24 distinct files)
+--------------------------------------------------------------
+D=5: depth:4 beats none on 14 of 24 files (11 text, 3 binary)
+D=5: prune-greedy keeping 0.125 of the contexts beats none on 20 of 24 files (16 text, 4 binary)
+D=5: prune-greedy at its best setting per file beats none on 20 of 24 files (16 text, 4 binary)
+D=5: no-gain adaptive grouping (alpha 1/256) +grow beats none on 8 of 24 files (5 text, 3 binary)
+D=5: grouping's gains over none: xargs.1 +0.062, asyoulik.txt +0.032, geo +0.016, grammar.lsp +0.007, paper1 +0.004, plrabn12.txt +0.004, pic +0.002, obj1 +0.000; worst: progp -0.054, trans -0.071, progl -0.112 [m3_d5.csv @ 2de940178142]
+D=5 text aggregate: none 2.079, no-gain grouping +grow 2.104
+D=4: depth:3 beats none on 6 of 24 files (2 text, 4 binary)
+D=4: prune-greedy keeping 0.5 of the contexts beats none on 8 of 24 files (4 text, 4 binary)
+D=4: prune-greedy at its best setting per file beats none on 8 of 24 files (4 text, 4 binary)
+D=4: no-gain adaptive grouping (alpha 1/256) +grow beats none on 3 of 24 files (1 text, 2 binary)
+D=4: grouping's gains over none: geo +0.024, pic +0.002, xargs.1 +0.000; worst: news -0.104, trans -0.127, progl -0.176 [m3_d4.csv @ 2de940178142]
+D=4 text aggregate: none 2.078, no-gain grouping +grow 2.153
+
+kennedy.xls: the fine k sweep
+-----------------------------
+D=5: none 2.001 at 9.16 MB; none-frozen 1.961; best depth depth:3 1.967 at 2.00 MB; prune-greedy best 1.945 at 5.00 MB [m4_kennedy.csv @ 70fe5c1cd666]
+D=5: agglomerative/hindsight L=1: 250 tables 2.307; within 0.01 bpb of its best (1.890) from 261 to 1069 tables, at 5.20-5.24 MB (57% of none's memory); all sizes: 250:2.307, 261:1.900, 273:1.893, 285:1.892, 297:1.891, 309:1.891, 327:1.891, 356:1.891, 386:1.891, 416:1.891, 446:1.890, 475:1.890, 535:1.890, 594:1.890, 653:1.890, 713:1.890, 832:1.890, 950:1.890, 1069:1.890, 1188:1.918, 1307:1.919, 1415:1.915
+D=5: hindsight loss on that plateau 0.197-0.258 bits per prefix byte; of the L=1 lossless pre-pass 0
+D=5: lossless pre-pass L=0 594 tables 1.999; L=1 1415 tables 1.915; L=2 2736 tables 1.983. Flat (L=0) agglomerative best 1.998; k-means/KL L=1 273:2.108, 297:2.108, 356:2.110, 405:2.110, 470:1.937, 575:1.934
+D=4: none 2.014 at 4.92 MB; none-frozen 1.970; best depth depth:3 1.967 at 2.00 MB; prune-greedy best 1.953 at 2.20 MB [m4_kennedy.csv @ 70fe5c1cd666]
+D=4: agglomerative/hindsight L=1: 250 tables 2.430; within 0.01 bpb of its best (1.896) from 259 to 756 tables, at 2.19-2.20 MB (45% of none's memory); all sizes: 250:2.430, 259:1.902, 270:1.898, 281:1.897, 297:1.897, 324:1.897, 351:1.897, 378:1.896, 405:1.896, 432:1.896, 486:1.896, 540:1.896, 594:1.896, 648:1.896, 756:1.896, 864:1.940, 972:1.940, 1080:1.940, 1188:1.939, 1281:1.934
+D=4: hindsight loss on that plateau 0.172-0.214 bits per prefix byte; of the L=1 lossless pre-pass 0
+D=4: lossless pre-pass L=0 540 tables 2.014; L=1 1281 tables 1.934; L=2 2580 tables 1.993. Flat (L=0) agglomerative best 2.014; k-means/KL L=1 250:2.430, 270:2.108, 324:2.108, 403:2.107, 429:1.942, 568:1.939, 704:1.938
+
+Binary (6 distinct files): grouping against pruning, per file and without kennedy.xls
+-------------------------------------------------------------------------------------
+D=5 aggregate: grouping (agglomerative/hindsight L=1) at k=n_distinct/2 1.826 at 12.21 MB; best over k 1.821 at 12.33 MB; L=1 lossless pre-pass 1.833 at 12.63 MB; prune-greedy best 1.841 at 11.72 MB; none 1.872 [m3_d5.csv @ 2de940178142, m4_fine_d5.csv @ 70fe5c1cd666]
+D=5 per file, grouping at k=n_distinct/2 minus prune-greedy keeping 0.0625: kennedy.xls -0.053, pic +0.006, obj2 +0.076, geo +0.025, sum +0.028, obj1 +0.034; grouping better on 1 of 6
+D=5, the five files other than kennedy.xls, summed: grouping 1.752 at 7.00 MB, prune-greedy 1.724 at 6.65 MB, none 1.728
+D=4 aggregate: grouping (agglomerative/hindsight L=1) at k=n_distinct/2 1.844 at 5.81 MB; best over k 1.840 at 5.91 MB; L=1 lossless pre-pass 1.851 at 6.23 MB; prune-greedy best 1.853 at 5.76 MB; none 1.881 [m3_d4.csv @ 2de940178142, m4_fine_d4.csv @ 70fe5c1cd666]
+D=4 per file, grouping at k=n_distinct/2 minus prune-greedy keeping 0.125: kennedy.xls -0.055, pic +0.005, obj2 +0.130, geo +0.019, sum +0.030, obj1 +0.006; grouping better on 1 of 6
+D=4, the five files other than kennedy.xls, summed: grouping 1.783 at 3.62 MB, prune-greedy 1.742 at 3.43 MB, none 1.733
+
+Memory-model sensitivity, text: grouping against pruning under each variant
+---------------------------------------------------------------------------
+D=5 default: floor 11.69 MB; grouping best 2.099 at 14.03 MB, pruning interpolated there 2.055 (gap +0.044); control best 2.084 at 13.12 MB, pruning there 2.053 (gap +0.031); pruning's best 2.053
+D=5 ctx4: floor 9.49 MB; grouping best 2.099 at 11.83 MB, pruning interpolated there 2.057 (gap +0.042); control best 2.084 at 10.92 MB, pruning there 2.053 (gap +0.031); pruning's best 2.053
+D=5 ctx16: floor 16.10 MB; grouping best 2.099 at 18.44 MB, pruning interpolated there 2.053 (gap +0.045); control best 2.084 at 17.53 MB, pruning there 2.053 (gap +0.031); pruning's best 2.053
+D=5 map1.23: floor 11.69 MB; grouping best 2.099 at 14.30 MB, pruning interpolated there 2.056 (gap +0.043); control best 2.084 at 13.20 MB, pruning there 2.053 (gap +0.031); pruning's best 2.053
+D=5 static: floor 11.69 MB; grouping best 2.099 at 14.03 MB, pruning interpolated there 2.058 (gap +0.041); control best 2.084 at 13.12 MB, pruning there 2.053 (gap +0.030); pruning's best 2.053
+D=4 default: floor 4.28 MB; grouping best 2.142 at 6.06 MB, pruning interpolated there 2.100 (gap +0.042); control best 2.137 at 5.62 MB, pruning there 2.110 (gap +0.026); pruning's best 2.091
+D=4 ctx4: floor 3.59 MB; grouping best 2.142 at 5.37 MB, pruning interpolated there 2.098 (gap +0.045); control best 2.137 at 4.93 MB, pruning there 2.105 (gap +0.031); pruning's best 2.091
+D=4 ctx16: floor 5.67 MB; grouping best 2.142 at 7.45 MB, pruning interpolated there 2.109 (gap +0.033); control best 2.137 at 7.01 MB, pruning there 2.117 (gap +0.020); pruning's best 2.091
+D=4 map1.23: floor 4.28 MB; grouping best 2.142 at 6.21 MB, pruning interpolated there 2.099 (gap +0.044); control best 2.137 at 5.68 MB, pruning there 2.109 (gap +0.027); pruning's best 2.091
+D=4 static: floor 4.28 MB; grouping best 2.142 at 6.06 MB, pruning interpolated there 2.097 (gap +0.046); control best 2.137 at 5.62 MB, pruning there 2.103 (gap +0.033); pruning's best 2.091
+In every variant and at both orders the gap is positive: pruning is ahead at equal memory [m4_mem_d5.csv @ 70fe5c1cd666, m4_mem_d4.csv @ 70fe5c1cd666]
+
+Memory-model sensitivity, binary: does the kennedy.xls-driven result survive?
+-----------------------------------------------------------------------------
+D=5 default: grouping at k=n_distinct/2 1.826 at 12.21 MB; prune-greedy best 1.841 at 11.72 MB; none at 19.82 MB
+D=5 ctx4: grouping at k=n_distinct/2 1.826 at 9.85 MB; prune-greedy best 1.841 at 9.29 MB; none at 15.48 MB
+D=5 ctx16: grouping at k=n_distinct/2 1.826 at 16.91 MB; prune-greedy best 1.841 at 16.56 MB; none at 28.49 MB
+D=5 map1.23: grouping at k=n_distinct/2 1.826 at 12.34 MB; prune-greedy best 1.841 at 11.72 MB; none at 19.82 MB
+D=5 static: grouping at k=n_distinct/2 1.826 at 12.21 MB; prune-greedy best 1.841 at 11.62 MB; none at 19.82 MB
+D=4 default: grouping at k=n_distinct/2 1.844 at 5.81 MB; prune-greedy best 1.853 at 5.76 MB; none at 11.40 MB
+D=4 ctx4: grouping at k=n_distinct/2 1.844 at 4.90 MB; prune-greedy best 1.853 at 4.75 MB; none at 9.04 MB
+D=4 ctx16: grouping at k=n_distinct/2 1.844 at 7.64 MB; prune-greedy best 1.853 at 7.79 MB; none at 16.10 MB
+D=4 map1.23: grouping at k=n_distinct/2 1.844 at 5.92 MB; prune-greedy best 1.853 at 5.76 MB; none at 11.40 MB
+D=4 static: grouping at k=n_distinct/2 1.844 at 5.81 MB; prune-greedy best 1.853 at 5.62 MB; none at 11.40 MB
+
+enwik7 (first 10^7 bytes of enwik8), one file
+---------------------------------------------
+D=5: none 2.020 at 27.9 MB; none-frozen 2.033 at 22.8; depth:4 2.155 at 11.0; lossless pre-pass 2.066 at 15.8 [m4_enwik7.csv @ c5aa2b215560]
+D=5: prune-greedy 2.066@11.5, 2.051@11.9, 2.038@12.5, 2.029@13.5, 2.025@15.1, 2.025@17.8 (best 2.025)
+D=5: grouping 2.319@12.6, 2.313@12.7, 2.312@12.8, 2.122@13.1, 2.078@13.9, 2.068@14.8 (best 2.068); control 2.333@11.6, 2.328@11.7, 2.133@11.9, 2.078@12.3, 2.066@12.9, 2.059@13.6 (best 2.059); random 3.076@14.5, 2.873@15.3, 2.663@16.4, 2.461@17.4, 2.284@18.5, 2.141@20.0
+D=4: none 2.155 at 11.0 MB; none-frozen 2.168 at 9.2; depth:3 2.515 at 3.1; lossless pre-pass 2.195 at 6.3 [m4_enwik7.csv @ c5aa2b215560]
+D=4: prune-greedy 2.303@3.4, 2.254@3.6, 2.214@4.0, 2.188@4.6, 2.172@5.5, 2.166@6.8 (best 2.166)
+D=4: grouping 2.586@3.9, 2.575@4.0, 2.572@4.1, 2.571@4.1, 2.236@4.8, 2.206@5.5 (best 2.206); control 2.591@3.5, 2.581@3.6, 2.578@3.6, 2.258@4.0, 2.218@4.5, 2.199@5.0 (best 2.199); random 3.380@4.8, 3.107@5.3, 2.843@5.9, 2.606@6.5, 2.410@7.1, 2.267@7.8

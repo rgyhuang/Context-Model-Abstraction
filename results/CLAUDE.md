@@ -12,8 +12,14 @@ Every file here was produced by a committed script on a clean tree, and it recor
 | `m1_enwik7_check.txt` | `/usr/bin/time -l ctc/target/release/ctc check data/enwik8/enwik7 --order 5 --json` | Timing and peak memory for enwik7, at commit `15ab783cf691`. That commit predates the floored model, so the bit counts are stale. The timing still holds |
 | `m3_d5.csv`, `m3_d4.csv`, `m3_d5_dist.csv` | `.venv/bin/python -m harness.grid configs/NAME.toml` | The M3 grids with the escape-count blend and the `+partial` control, at commit `2de940178142` (4,250, 4,225 and 600 rows) |
 | `m3_d5_wb.csv`, `m3_d4_wb.csv` | the same, at commit `af0e620e` | The first M3 grids, with stock Witten–Bell in shared tables. Kept for the before/after; stale for grouping, `random:` and `hash:` rows |
+| `m4_mem_d5.csv`, `m4_mem_d4.csv` | the same, at commit `70fe5c1cd666` | Memory-model sensitivity (6,500 and 6,375 rows): every row once per `mem_variant` (`default`, `ctx4`, `ctx16`, `map1.23`, `static`). Bits are identical across variants; only the memory columns differ. `static` is the symmetric layout (`--mem-static-frozen`) |
+| `m4_kennedy.csv` | the same, at `70fe5c1cd666` | kennedy.xls only, D = 5 and D = 4 in one file (225 rows): a fine k sweep of agglomerative grouping at L = 1 and L = 0, k-means in the same buckets, the pre-pass at L = 0, 1, 2, and finer baselines |
+| `m4_fine_d5.csv`, `m4_fine_d4.csv` | the same, at `70fe5c1cd666` | The k range M3 skipped, from n_distinct/2 up to the pre-pass, and the pre-pass at L = 0, 1, 2 (575 rows each). `k_frac` is of the flat n_distinct, so it can exceed 1 at L = 1 |
+| `m4_dist_d5.csv`, `m4_dist_d4.csv` | the same, at `70fe5c1cd666` | k-means with `emd_succ`, 3 seeds (450 rows); at D = 4 also byte-order EMD, L1 and L2, one seed (900 rows) |
+| `m4_enwik7.csv` | the same, at commit `c5aa2b215560` | The first 10^7 bytes of enwik8 at D = 5 and D = 4 (73 rows): baselines, the pre-pass and agglomerative grouping, with and without `+partial`. One run; an earlier partial file from `70fe5c1` was deleted, not appended to |
+| `slides/*.png`, `slides/*.csv`, `slides/numbers.txt` | `.venv/bin/python -m harness.slides` | The talk's figures, the table behind each, and every number `docs/presentation-outline.md` and `docs/results.md` quote, with the results file and commit it came from. Derived from the CSVs above; rerun it after any of them changes |
 
-From M3, the grid writes `results/NAME.csv` for `configs/NAME.toml`, and `harness.plot` writes its plots next to it. The grid's columns, including the `mem_*` memory-model constants, are listed under "Evaluation protocol" in the root CLAUDE.md.
+From M3, the grid writes `results/NAME.csv` for `configs/NAME.toml`, and `harness.plot` writes its plots next to it. `harness.plot` reads one order and one memory variant per file, so it was not run on the `m4_*` files; `harness.slides` draws those. The grid's columns, including the `mem_*` memory-model constants, are listed under "Evaluation protocol" in the root CLAUDE.md.
 
 ## Rules
 

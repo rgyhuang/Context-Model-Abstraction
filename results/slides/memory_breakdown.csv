@@ -1,0 +1,3 @@
+kind,memory_lower_bytes,memory_top_ctx_bytes,memory_top_table_bytes,memory_bytes
+text,11.692552,5.761568,7.393532,24.847652
+binary,11.395088,3.971632,4.451372,19.818092

@@ -4,8 +4,8 @@
 |---|---|
 | `proposal.tex` | The approved proposal (Oct 9, 2026). Treat it as read-only: it is the record of what was proposed. Plan changes go in the root `CLAUDE.md` and `progress.md` |
 | `progress.md` | The running log. Read it at the start of every session and update it at the end (root CLAUDE.md) |
-| `results.md` | Due in M5 (Nov 12–13): one paragraph per research question. Not created yet |
-| `presentation-outline.md` | Slide-by-slide outline for the Nov 23 talk (drafted 2026-11-12). `[MISSING]` marks results that do not exist yet; *(ad hoc)* marks tallies no committed code produces yet |
+| `results.md` | One paragraph per research question, written 2026-11-13 at the results freeze. Its numbers are in `results/slides/numbers.txt` |
+| `presentation-outline.md` | The Nov 23 talk, slide by slide: the title, the text for the slide, the figure in `results/slides/`, and what to say. Its numbers are in `results/slides/numbers.txt`; the few that are not say where they come from |
 
 ## Keeping `progress.md`
 

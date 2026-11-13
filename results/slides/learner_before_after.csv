@@ -1,0 +1,6 @@
+series,point,label,stock_bpb,escape_count_bpb,none_frozen,prune_greedy_best
+lossless,,lossless pre-pass (0 bits lost in hindsight),2.2549104176290378,2.1052620950844916,2.0843358651127066,2.052798046231445
+agglomerative/hindsight L=1,0.5,"grouping, merge cost (L = 1, k = n_distinct/2)",2.2116400812736297,2.098688041735729,2.0843358651127066,2.052798046231445
+kmeans/emd_tree L=1,0.5,"grouping, k-means + EMD (L = 1, k = n_distinct/2)",2.1989208204097173,2.0920709640819255,2.0843358651127066,2.052798046231445
+agglomerative/adaptive α=0.00390625 L=0,0.5,"grouping, adaptive cost (L = 0, k = n_distinct/2)",2.268781004479333,2.0967916477022492,2.0843358651127066,2.052798046231445
+random,0.5,random groups (k = n_ctx/2),2.2390218245211533,2.2362531772003336,2.0843358651127066,2.052798046231445
