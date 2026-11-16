@@ -7,6 +7,8 @@
 | `results.md` | One paragraph per research question, written 2026-11-13 at the results freeze. Its numbers are in `results/slides/numbers.txt` |
 | `presentation-outline.md` | The Nov 23 talk, slide by slide: the title, the text for the slide, the figure in `results/slides/`, and what to say. Its numbers are in `results/slides/numbers.txt`; the few that are not say where they come from |
 
+The draft deck and the script with background notes are not files here: they are private claude.ai artifacts, linked at the top of `presentation-outline.md` and under "Status (2026-11-16)" in `progress.md`. To change one, read it through its link and update it in place; don't create a second copy.
+
 ## Keeping `progress.md`
 
 The root CLAUDE.md sets its sections. In practice:

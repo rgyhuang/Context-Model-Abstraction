@@ -5,6 +5,7 @@
 - **Figures** are in `results/slides/`, one PNG per figure with a CSV of exactly what it draws. Regenerate them with `.venv/bin/python -m harness.slides`.
 - **Numbers** below all come from `results/slides/numbers.txt`, which that command writes with the results file and commit behind each one. Two exceptions are marked where they occur.
 - **bpb** is held-out bits per byte: the second half of each file, coded by a model built from the first half. Lower is better. Memory is the modeled layout, in MB.
+- **Draft deck and script (2026-11-16).** The deck built from this outline is at <https://claude.ai/artifact/6adXdNq7LwERp2roCpMfmu>, and the script with background notes at <https://claude.ai/artifact/1vRsrQsJGJrVKHDrVFZDc5> (both private to Roy's account). The deck keeps this outline's slide order and numbers; its titles are shortened to one line, and backup slides are numbered 18 to 26.
 
 ## Who is in the room
 
@@ -175,7 +176,7 @@ If you run long, move slide 12 to backup (saves 0:45) and cut slide 6 to 0:30.
 
 **On the slide**
 - D = 5: pruning 2.053–2.059 bpb from 12.0 to 14.5 MB. Grouping 2.094–2.099 from 14.0 to 15.4 MB. Pruning rare contexts first, then grouping: 2.084 at 13.1 MB.
-- D = 5: nothing here beats the depth limit, 2.078 at the 11.7 MB floor. The unbounded model is 2.079 at 24.8 MB.
+- D = 5: no grouping gets under the depth limit, 2.078 at the 11.7 MB floor. The unbounded model is 2.079 at 24.8 MB.
 - D = 4: grouping beats the depth limit (2.12–2.14 at 6.1–7.2 MB against 2.265 at 4.3 MB) and still trails pruning (2.099 at 6.1 MB, 2.091 at 7.4 MB).
 - Within grouping, less is better: every merge past the bucketed lossless pre-pass costs bits, and the same contexts unshared (2.084) beat every grouping.
 
@@ -315,7 +316,7 @@ If you run long, move slide 12 to backup (saves 0:45) and cut slide 6 to 0:30.
 
 ## Before the talk
 
-1. Build the deck from the figures above; draw the slide 3 diagram.
+1. Go over the draft deck (link at the top). It is built from the figures above, and the slide 3 diagram is drawn from book1's counts.
 2. One timed run-through. The cuts if you run long are under the timing table.
 3. Rewrite the AI-use sentence on slide 16 in your own words.
 4. Decide whether slide 15 shows the sensitivity grid or the enwik curves.
