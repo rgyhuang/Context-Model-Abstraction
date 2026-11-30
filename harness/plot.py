@@ -68,6 +68,8 @@ def series_name(r: pd.Series) -> str:
     name += f" L={int(r['bucket_L'])}"
     if "+grow" in m:
         name += " +grow"
+    if "+drop" in m:
+        name += " +drop"
     return name + partial
 
 
