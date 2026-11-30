@@ -1,0 +1,31 @@
+order,method,spec,part,n_bytes,bits,top_group,top_own,top_absent,git_rev
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,"column_lo, context seen in the first half",12523,120446.58680145786,12523,0,0,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,"column_lo, context new",26873,351605.8943316979,0,0,26873,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,every other second-half byte,475476,501176.60263772856,316184,0,159292,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,"column_lo, context seen in the first half",12523,146907.18961730367,12523,0,0,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,"column_lo, context new",26873,351605.8943316979,0,0,26873,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,every other second-half byte,475476,487459.2000210867,316184,0,159292,d34dad0fb58f
+5,pruning,prune-greedy:119586,"column_lo, context seen in the first half",12523,176587.24104851476,0,0,12523,d34dad0fb58f
+5,pruning,prune-greedy:119586,"column_lo, context new",26873,351605.8943316979,0,0,26873,d34dad0fb58f
+5,pruning,prune-greedy:119586,every other second-half byte,475476,473145.3589967464,0,90691,384785,d34dad0fb58f
+5,frozen,none-frozen,"column_lo, context seen in the first half",12523,184243.83226556552,0,12523,0,d34dad0fb58f
+5,frozen,none-frozen,"column_lo, context new",26873,351605.8943316979,0,0,26873,d34dad0fb58f
+5,frozen,none-frozen,every other second-half byte,475476,473942.20089575055,0,316184,159292,d34dad0fb58f
+5,full,none,"column_lo, context seen in the first half",12523,184243.83226556552,0,12523,0,d34dad0fb58f
+5,full,none,"column_lo, context new",26873,372270.4013626178,0,26754,119,d34dad0fb58f
+5,full,none,every other second-half byte,475476,473943.9211799161,0,355271,120205,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,"column_lo, context seen in the first half",12523,119932.60075837272,12523,0,0,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,"column_lo, context new",26873,328682.71123664634,0,0,26873,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,every other second-half byte,475476,527635.3442621167,368639,0,106837,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,"column_lo, context seen in the first half",12523,145096.81733921458,12523,0,0,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,"column_lo, context new",26873,328682.71123664634,0,0,26873,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,every other second-half byte,475476,521832.31919545395,368639,0,106837,d34dad0fb58f
+4,pruning,prune-greedy:61546,"column_lo, context seen in the first half",12523,167389.65923727487,0,46,12477,d34dad0fb58f
+4,pruning,prune-greedy:61546,"column_lo, context new",26873,328682.71123664634,0,0,26873,d34dad0fb58f
+4,pruning,prune-greedy:61546,every other second-half byte,475476,509514.30408895254,0,123464,352012,d34dad0fb58f
+4,frozen,none-frozen,"column_lo, context seen in the first half",12523,176587.24104851476,0,12523,0,d34dad0fb58f
+4,frozen,none-frozen,"column_lo, context new",26873,328682.71123664634,0,0,26873,d34dad0fb58f
+4,frozen,none-frozen,every other second-half byte,475476,509281.13150161505,0,368639,106837,d34dad0fb58f
+4,full,none,"column_lo, context seen in the first half",12523,176587.24104851476,0,12523,0,d34dad0fb58f
+4,full,none,"column_lo, context new",26873,351605.8943316979,0,26754,119,d34dad0fb58f
+4,full,none,every other second-half byte,475476,508705.6001871247,0,395385,80091,d34dad0fb58f

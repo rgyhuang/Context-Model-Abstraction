@@ -1,0 +1,57 @@
+Written by harness.anatomy at d34dad0fb58f. bpb = bits per byte of the second half;
+bytes = bits / 8. Every method is its best point in results/m4_kennedy.csv
+(70fe5c1cd666), reproduced exactly; per-byte costs from ctc eval --costs-out.
+
+The file
+--------
+1,029,744 bytes; 78,373 cell records cover 98.9% of them
+rows 1-346; first half rows 1-172, second half rows 172-346; columns 0-227
+consecutive cells one column apart in the same row: 99.0%
+second-half column_lo bytes: 39,396; their empirical entropy (order 0, in hindsight on the second half itself): 7.83 bits
+
+D=5
+-----
+best points: grouping group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv, pre-pass L=1 group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv, pruning prune-greedy:119586, frozen none-frozen, full none
+bpb: grouping 1.8902, pre-pass L=1 1.9150, pruning 1.9448, frozen 1.9612, full 2.0014
+grouping's lead over pruning on the second half: 3,514 bytes
+second-half column_lo bytes whose context the first half saw: 12,523 (2.4% of the second half), 56 distinct contexts
+  on them pruning minus grouping: 7,018 bytes; on every other byte: -3,504 bytes
+  bits per byte on them: grouping 9.62, pre-pass L=1 11.73, pruning 14.10, frozen 14.71, full 14.71
+  bits per byte on every other second-half byte: grouping 1.6976, pre-pass L=1 1.6703, pruning 1.6418, frozen 1.6434, full 1.6845
+  second-half column_lo bytes with a new context, bits per byte: grouping 13.08, pre-pass L=1 13.08, pruning 13.08, frozen 13.08, full 13.85
+first-half column bytes: 38,977, after 172 distinct contexts
+the table serving them at the best k (1069): 100% of those contexts, 40,088 contexts, N_g 80,209, 228 distinct next bytes, top byte 50.7%, escape 79,654, column counts 38,977 from 172 column contexts
+the aliased contexts, by what followed them in the first half:
+  55 context(s) followed in the first half by: 1 x format
+  1 context(s) followed in the first half by: 180 x column_lo, 1 x format
+  rows of those first-half occurrences: column_lo in rows [172]; format in rows [9]
+the table serving them along the k sweep (runs of k with the same table):
+  k 249-249 (250-250 tables), bpb 2.307-2.307: 100% of the aliased contexts in one table of 79,916 contexts, N_g 238,001, 229 distinct, top byte 17.5%, column counts 38,977 from 172 column contexts
+  k 261-1069 (261-1069 tables), bpb 1.890-1.900: 100% of the aliased contexts in one table of 40,088 contexts, N_g 80,209, 228 distinct, top byte 50.7%, column counts 38,977 from 172 column contexts
+  k 1188-1426 (1188-1415 tables), bpb 1.915-1.919: 98% of the aliased contexts in one table of 39,362 contexts, N_g 39,505, 1 distinct, top byte 100.0%, column counts 0 from 0 column contexts
+the pre-pass L=1 table serving them: 98% of the aliased contexts, 39,362 contexts, N_g 39,505, 1 distinct, column counts 0
+group files against the grid's cache: identical 23
+
+D=4
+-----
+best points: grouping group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv, pre-pass L=1 group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv, pruning prune-greedy:61546, frozen none-frozen, full none
+bpb: grouping 1.8961, pre-pass L=1 1.9337, pruning 1.9531, frozen 1.9705, full 2.0139
+grouping's lead over pruning on the second half: 3,667 bytes
+second-half column_lo bytes whose context the first half saw: 12,523 (2.4% of the second half), 56 distinct contexts
+  on them pruning minus grouping: 5,932 bytes; on every other byte: -2,265 bytes
+  bits per byte on them: grouping 9.58, pre-pass L=1 11.59, pruning 13.37, frozen 14.10, full 14.10
+  bits per byte on every other second-half byte: grouping 1.7046, pre-pass L=1 1.6931, pruning 1.6686, frozen 1.6681, full 1.7126
+  second-half column_lo bytes with a new context, bits per byte: grouping 12.23, pre-pass L=1 12.23, pruning 12.23, frozen 12.23, full 13.08
+first-half column bytes: 38,977, after 172 distinct contexts
+the table serving them at the best k (756): 100% of those contexts, 39,304 contexts, N_g 79,453, 228 distinct next bytes, top byte 50.2%, escape 78,852, column counts 38,750 from 171 column contexts
+the aliased contexts, by what followed them in the first half:
+  55 context(s) followed in the first half by: 1 x format
+  1 context(s) followed in the first half by: 180 x column_lo, 1 x format
+  rows of those first-half occurrences: column_lo in rows [172]; format in rows [9]
+the table serving them along the k sweep (runs of k with the same table):
+  k 227-248 (250-250 tables), bpb 2.430-2.430: 100% of the aliased contexts in one table of 40,169 contexts, N_g 238,002, 229 distinct, top byte 17.5%, column counts 38,977 from 172 column contexts
+  k 259-756 (259-756 tables), bpb 1.896-1.902: 100% of the aliased contexts in one table of 39,304 contexts, N_g 79,453, 228 distinct, top byte 50.2%, column counts 38,750 from 171 column contexts
+  k 864-864 (864-864 tables), bpb 1.940-1.940: 98% of the aliased contexts in one table of 38,749 contexts, N_g 39,175, 2 distinct, top byte 100.0%, column counts 0 from 0 column contexts
+  k 972-1296 (972-1281 tables), bpb 1.934-1.940: 98% of the aliased contexts in one table of 38,748 contexts, N_g 39,152, 1 distinct, top byte 100.0%, column counts 0 from 0 column contexts
+the pre-pass L=1 table serving them: 98% of the aliased contexts, 38,748 contexts, N_g 39,152, 1 distinct, column counts 0
+group files against the grid's cache: identical 23

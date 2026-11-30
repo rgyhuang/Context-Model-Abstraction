@@ -1,0 +1,181 @@
+order,method,spec,record,field,n_bytes,bits,git_rev
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,column_lo,28912,349945.7268822158,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,format,86739,17507.345223022956,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,length,57824,402.5732805196973,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,row,57824,282577.8812876057,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,type,57824,8317.845817264528,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,BOOLERR,value,57826,6884.996618228258,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,column_hi,10484,2481.7748146943277,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,column_lo,10484,122106.75425093992,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,format,31452,9160.229473044923,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,length,20968,324.51893462054386,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,row,20968,106826.55135577363,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,type,20968,12854.98572931773,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,INTEGER,value,20968,44786.12422391386,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,none,trailing,3,0.16865861521158235,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,other,data,1887,6911.569880873733,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,other,length,414,60.21870522690593,d34dad0fb58f
+5,grouping,group:groups/kennedy.xls_D5_s0.5_agglomerative_hindsight_L1_k1069_seed0.tsv,other,type,414,1660.0920121527931,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,column_lo,28912,369123.0919608295,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,format,86739,17398.076818741716,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,length,57824,396.943956606308,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,row,57824,281327.5199493133,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,type,57824,7788.482629600367,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,value,57826,5560.468328374049,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,column_hi,10484,2477.5000537654278,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,column_lo,10484,129389.99198817207,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,format,31452,8883.529252926712,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,length,20968,323.50313962968477,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,row,20968,107016.48757835651,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,type,20968,12706.028164513964,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,value,20968,35274.1567284171,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,none,trailing,3,0.1686002022955732,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,other,data,1887,6186.473888723602,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,other,length,414,56.30885878271987,d34dad0fb58f
+5,pre-pass L=1,group:groups/kennedy.xls_D5_s0.5_lossless_none_L1_k0_seed0.tsv,other,type,414,1643.8254502790567,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,column_lo,28912,390091.793021443,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,format,86739,17397.450996992422,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,length,57824,335.48927911149616,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,row,57824,270750.02348212624,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,type,57824,7695.915939811093,d34dad0fb58f
+5,pruning,prune-greedy:119586,BOOLERR,value,57826,5430.21681829659,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,column_hi,10484,2441.3800308627688,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,column_lo,10484,138101.34235876965,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,format,31452,8746.810215052143,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,length,20968,310.84263413007795,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,row,20968,103482.82616020466,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,type,20968,12634.455858215799,d34dad0fb58f
+5,pruning,prune-greedy:119586,INTEGER,value,20968,35231.23088574338,d34dad0fb58f
+5,pruning,prune-greedy:119586,none,trailing,3,0.1629758553682794,d34dad0fb58f
+5,pruning,prune-greedy:119586,other,data,1887,6620.188431485096,d34dad0fb58f
+5,pruning,prune-greedy:119586,other,length,414,24.52286236175017,d34dad0fb58f
+5,pruning,prune-greedy:119586,other,type,414,1624.1158036436639,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,column_lo,28912,395968.62984697794,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,format,86739,17398.07642340653,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,length,57824,334.74517351724074,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,row,57824,273478.5570031275,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,type,57824,7694.432637644539,d34dad0fb58f
+5,frozen,none-frozen,BOOLERR,value,57826,5430.099892413896,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,column_hi,10484,2496.138138522956,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,column_lo,10484,139881.0967502855,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,format,31452,8801.615867965602,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,length,20968,309.1676331522666,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,row,20968,101262.27606456603,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,type,20968,12620.18081700941,d34dad0fb58f
+5,frozen,none-frozen,INTEGER,value,20968,35295.05276887515,d34dad0fb58f
+5,frozen,none-frozen,none,trailing,3,0.16294784758539663,d34dad0fb58f
+5,frozen,none-frozen,other,data,1887,6751.161561495671,d34dad0fb58f
+5,frozen,none-frozen,other,length,414,22.845874016137277,d34dad0fb58f
+5,frozen,none-frozen,other,type,414,1627.9614693361923,d34dad0fb58f
+5,full,none,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+5,full,none,BOOLERR,column_lo,28912,411151.70998512284,d34dad0fb58f
+5,full,none,BOOLERR,format,86739,17397.8758568643,d34dad0fb58f
+5,full,none,BOOLERR,length,57824,334.73454773797187,d34dad0fb58f
+5,full,none,BOOLERR,row,57824,273480.5033640751,d34dad0fb58f
+5,full,none,BOOLERR,type,57824,7693.95066955372,d34dad0fb58f
+5,full,none,BOOLERR,value,57826,5430.099892413896,d34dad0fb58f
+5,full,none,INTEGER,column_hi,10484,2496.138138522956,d34dad0fb58f
+5,full,none,INTEGER,column_lo,10484,145362.52364306047,d34dad0fb58f
+5,full,none,INTEGER,format,31452,8795.13212916587,d34dad0fb58f
+5,full,none,INTEGER,length,20968,308.1811175172442,d34dad0fb58f
+5,full,none,INTEGER,row,20968,101261.54495678902,d34dad0fb58f
+5,full,none,INTEGER,type,20968,12620.924009103133,d34dad0fb58f
+5,full,none,INTEGER,value,20968,35302.68420298172,d34dad0fb58f
+5,full,none,none,trailing,3,0.16294784758539663,d34dad0fb58f
+5,full,none,other,data,1887,6751.455381137434,d34dad0fb58f
+5,full,none,other,length,414,22.845874016137277,d34dad0fb58f
+5,full,none,other,type,414,1627.9614693361923,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,column_hi,28913,420.2300361301816,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,column_lo,28912,332643.320998811,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,format,86739,17855.606605138175,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,length,57824,651.8312098199154,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,row,57824,282711.24376480374,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,type,57824,8315.077183605432,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,BOOLERR,value,57826,13123.077634558389,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,column_hi,10484,2358.00491527312,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,column_lo,10484,115971.99099620809,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,format,31452,9455.517949656638,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,length,20968,421.17998138496625,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,row,20968,107042.07482173496,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,type,20968,12846.895045973923,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,INTEGER,value,20968,64120.71269534124,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,none,trailing,3,0.174937393801597,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,other,data,1887,6399.194454598072,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,other,length,414,86.68034656458632,d34dad0fb58f
+4,grouping,group:groups/kennedy.xls_D4_s0.5_agglomerative_hindsight_L1_k756_seed0.tsv,other,type,414,1827.8426801396238,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,column_hi,28913,420.21810991783775,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,column_lo,28912,350841.11246213835,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,format,86739,17647.963028541428,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,length,57824,424.21918999542623,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,row,57824,279949.24890859413,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,type,57824,7790.591248892914,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,BOOLERR,value,57826,13457.239077722752,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,column_hi,10484,2413.2906345308343,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,column_lo,10484,122938.41611372259,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,format,31452,9294.622562557402,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,length,20968,412.51877271341357,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,row,20968,106242.71990899307,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,type,20968,12717.094246583216,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,INTEGER,value,20968,63144.21345362255,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,none,trailing,3,0.16930900692708042,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,other,data,1887,6170.831265968559,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,other,length,414,39.57876669877567,d34dad0fb58f
+4,pre-pass L=1,group:groups/kennedy.xls_D4_s0.5_lossless_none_L1_k0_seed0.tsv,other,type,414,1707.8007111147303,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,column_hi,28913,403.72833588025026,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,column_lo,28912,366184.45100874786,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,format,86739,17800.884883449427,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,length,57824,369.811254523096,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,row,57824,270698.6508981009,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,type,57824,7703.518493660708,d34dad0fb58f
+4,pruning,prune-greedy:61546,BOOLERR,value,57826,13457.161916679539,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,column_hi,10484,2428.9887929408987,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,column_lo,10484,129887.9194651734,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,format,31452,9214.489950523937,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,length,20968,406.3724074897221,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,row,20968,103048.90995143076,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,type,20968,12716.723757857713,d34dad0fb58f
+4,pruning,prune-greedy:61546,INTEGER,value,20968,62983.5635284023,d34dad0fb58f
+4,pruning,prune-greedy:61546,none,trailing,3,0.16548689213587617,d34dad0fb58f
+4,pruning,prune-greedy:61546,other,data,1887,6538.5022333513725,d34dad0fb58f
+4,pruning,prune-greedy:61546,other,length,414,61.922544886960296,d34dad0fb58f
+4,pruning,prune-greedy:61546,other,type,414,1680.9096528828024,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,column_lo,28912,373207.89302837604,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,format,86739,17649.654871532777,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,length,57824,350.41620258171355,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,row,57824,270606.46422968194,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,type,57824,7697.033669886735,d34dad0fb58f
+4,frozen,none-frozen,BOOLERR,value,57826,13457.239077722752,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,column_hi,10484,2441.8905149697944,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,column_lo,10484,132062.05925678505,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,format,31452,9195.724930522232,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,length,20968,387.1987679961607,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,row,20968,103018.0413973251,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,type,20968,12636.474076006136,d34dad0fb58f
+4,frozen,none-frozen,INTEGER,value,20968,63081.76602261502,d34dad0fb58f
+4,frozen,none-frozen,none,trailing,3,0.1629758553682794,d34dad0fb58f
+4,frozen,none-frozen,other,data,1887,6619.222153627792,d34dad0fb58f
+4,frozen,none-frozen,other,length,414,32.838878486404546,d34dad0fb58f
+4,frozen,none-frozen,other,type,414,1687.2771099512452,d34dad0fb58f
+4,full,none,BOOLERR,column_hi,28913,419.7266228538483,d34dad0fb58f
+4,full,none,BOOLERR,column_lo,28912,390091.793021443,d34dad0fb58f
+4,full,none,BOOLERR,format,86739,17397.450996992422,d34dad0fb58f
+4,full,none,BOOLERR,length,57824,350.39142461386837,d34dad0fb58f
+4,full,none,BOOLERR,row,57824,270605.86547742446,d34dad0fb58f
+4,full,none,BOOLERR,type,57824,7695.915939811093,d34dad0fb58f
+4,full,none,BOOLERR,value,57826,13457.239077722752,d34dad0fb58f
+4,full,none,INTEGER,column_hi,10484,2441.3800308627688,d34dad0fb58f
+4,full,none,INTEGER,column_lo,10484,138101.34235876965,d34dad0fb58f
+4,full,none,INTEGER,format,31452,8861.27241196681,d34dad0fb58f
+4,full,none,INTEGER,length,20968,397.0160654267111,d34dad0fb58f
+4,full,none,INTEGER,row,20968,103010.22626648252,d34dad0fb58f
+4,full,none,INTEGER,type,20968,12635.519458021741,d34dad0fb58f
+4,full,none,INTEGER,value,20968,63090.19701247715,d34dad0fb58f
+4,full,none,none,trailing,3,0.1629758553682794,d34dad0fb58f
+4,full,none,other,data,1887,6623.120438175527,d34dad0fb58f
+4,full,none,other,length,414,32.838878486404546,d34dad0fb58f
+4,full,none,other,type,414,1687.2771099512452,d34dad0fb58f
