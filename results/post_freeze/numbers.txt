@@ -1,0 +1,38 @@
+Post-freeze numbers (2026-11-30 on), written by harness.post_freeze.
+bpb = heldout bits per byte; memory in MB (10^6 bytes) of the modeled layout.
+
+Item 2, D=5: the merge cost against the parent [post_parent_d5.csv @ 06352864a6a0]
+----------------------------------------------------------------------------------
+text: none 2.079 at 24.85 MB; none-frozen 2.084 at 20.79; depth:4 2.078 at 11.69; prune-greedy best 2.053 at 13.28, curve 2.059@12.01, 2.056@12.24, 2.053@12.62, 2.053@13.28, 2.057@14.46, 2.067@16.66
+text agglomerative/hindsight L=1: best 2.094 at 15.43 MB (k=3.0 n_distinct, 99,251 tables); gap to pruning at equal memory there +0.033; smallest gap +0.033 at 15.43 MB; at k=0.5 n_distinct 2.099 at 14.03 MB
+text agglomerative/parent L=1: best 2.090 at 14.52 MB (no-gain stop, 59,923 tables); gap to pruning at equal memory there +0.033; smallest gap +0.033 at 15.43 MB; at k=0.5 n_distinct 2.093 at 13.93 MB
+text agglomerative/parent L=1 +drop: best 2.067 at 13.46 MB (k=3.0 n_distinct, 35,040 tables); gap to pruning at equal memory there +0.013; smallest gap +0.013 at 13.46 MB; at k=0.5 n_distinct 2.075 at 13.02 MB
+text: parent minus hindsight cost at the same k (13 sizes): -0.0055 to +0.0000, at k=0.5 n_distinct -0.0055
+text: with the drop rule, the point with the most tables (fewest merges) is 2.067 at 13.46 MB (k=3.0 n_distinct, 35,040 tables); the lowest-memory point 2.078 at 11.70 MB (k=0.015625 n_distinct, 85 tables)
+binary: none 1.872 at 19.82 MB; none-frozen 1.856 at 16.10; depth:4 1.881 at 11.40; prune-greedy best 1.841 at 11.72, curve 1.842@11.50, 1.841@11.57, 1.841@11.72, 1.841@12.00, 1.842@12.56, 1.843@13.67
+binary agglomerative/hindsight L=1: best 1.821 at 12.33 MB (k=1.5 n_distinct, 12,615 tables); gap to pruning at equal memory there -0.021; smallest gap -0.021 at 12.33 MB; at k=0.5 n_distinct 1.826 at 12.21 MB
+binary agglomerative/parent L=1: best 1.820 at 12.33 MB (k=1.5 n_distinct, 12,615 tables); gap to pruning at equal memory there -0.022; smallest gap -0.022 at 12.33 MB; at k=0.5 n_distinct 1.825 at 12.20 MB
+binary agglomerative/parent L=1 +drop: best 1.821 at 11.99 MB (k=2.0 n_distinct, 9,054 tables); gap to pruning at equal memory there -0.020; smallest gap -0.020 at 11.99 MB; at k=0.5 n_distinct 1.860 at 11.50 MB
+binary: parent minus hindsight cost at the same k (13 sizes): -0.0016 to +0.0000, at k=0.5 n_distinct -0.0010
+binary: with the drop rule, the point with the most tables (fewest merges) is 1.830 at 12.27 MB (no-gain stop, 18,248 tables); the lowest-memory point 1.881 at 11.40 MB (k=0.015625 n_distinct, 56 tables)
+RQ3, no-gain stop with +grow: beats none on 10 of 24 files (asyoulik.txt, book1, geo, kennedy.xls, obj1, paper1, pic, plrabn12.txt, sum, xargs.1); text 2.085 against 2.079, binary 1.850 against 1.872
+for reference, the frozen RQ3 method (agglomerative/adaptive α=0.00390625 L=0 +grow) beats none on 8 of 24 files [m3_d5.csv @ 2de940178142]
+D=5: 700 of 700 rerun rows (baselines and the hindsight grouping) that the frozen grids also have are identical in heldout_bpb and memory_bytes (0 rerun rows have no frozen counterpart) [post_parent_d5.csv @ 06352864a6a0, m3_d5.csv @ 2de940178142, m4_fine_d5.csv @ 70fe5c1cd666]
+
+Item 2, D=4: the merge cost against the parent [post_parent_d4.csv @ 06352864a6a0]
+----------------------------------------------------------------------------------
+text: none 2.078 at 11.69 MB; none-frozen 2.097 at 9.78; depth:3 2.265 at 4.28; prune-greedy best 2.091 at 7.43, curve 2.194@4.46, 2.169@4.61, 2.141@4.88, 2.117@5.34, 2.099@6.11, 2.091@7.43
+text agglomerative/hindsight L=1: best 2.115 at 7.24 MB (k=3.0 n_distinct, 88,401 tables); gap to pruning at equal memory there +0.022; smallest gap +0.022 at 7.24 MB; at k=0.5 n_distinct 2.142 at 6.06 MB
+text agglomerative/parent L=1: best 2.115 at 7.24 MB (k=3.0 n_distinct, 88,401 tables); gap to pruning at equal memory there +0.022; smallest gap +0.022 at 7.24 MB; at k=0.5 n_distinct 2.138 at 5.95 MB
+text agglomerative/parent L=1 +drop: best 2.109 at 5.72 MB (k=3.0 n_distinct, 39,772 tables); gap to pruning at equal memory there +0.001; smallest gap +0.001 at 5.72 MB; at k=0.5 n_distinct 2.129 at 5.41 MB
+text: parent minus hindsight cost at the same k (13 sizes): -0.0045 to +0.0006, at k=0.5 n_distinct -0.0045
+text: with the drop rule, the point with the most tables (fewest merges) is 2.109 at 5.72 MB (k=3.0 n_distinct, 39,772 tables); the lowest-memory point 2.262 at 4.29 MB (k=0.015625 n_distinct, 103 tables)
+binary: none 1.881 at 11.40 MB; none-frozen 1.867 at 8.77; depth:3 1.877 at 5.09; prune-greedy best 1.853 at 5.76, curve 1.857@5.34, 1.856@5.41, 1.854@5.54, 1.853@5.76, 1.854@6.20, 1.865@7.09
+binary agglomerative/hindsight L=1: best 1.840 at 5.91 MB (k=1.0 n_distinct, 11,720 tables); gap to pruning at equal memory there -0.013; smallest gap -0.013 at 5.91 MB; at k=0.5 n_distinct 1.844 at 5.81 MB
+binary agglomerative/parent L=1: best 1.840 at 5.90 MB (k=1.0 n_distinct, 11,720 tables); gap to pruning at equal memory there -0.013; smallest gap -0.013 at 5.90 MB; at k=0.5 n_distinct 1.844 at 5.81 MB
+binary agglomerative/parent L=1 +drop: best 1.848 at 5.80 MB (k=3.0 n_distinct, 15,927 tables); gap to pruning at equal memory there -0.005; smallest gap -0.005 at 5.80 MB; at k=0.5 n_distinct 1.867 at 5.30 MB
+binary: parent minus hindsight cost at the same k (13 sizes): -0.0008 to +0.0004, at k=0.5 n_distinct -0.0001
+binary: with the drop rule, the point with the most tables (fewest merges) is 1.850 at 5.81 MB (no-gain stop, 16,024 tables); the lowest-memory point 1.877 at 5.09 MB (k=0.015625 n_distinct, 63 tables)
+RQ3, no-gain stop with +grow: beats none on 3 of 24 files (geo, kennedy.xls, xargs.1); text 2.103 against 2.078, binary 1.870 against 1.881
+for reference, the frozen RQ3 method (agglomerative/adaptive α=0.00390625 L=0 +grow) beats none on 3 of 24 files [m3_d4.csv @ 2de940178142]
+D=4: 700 of 700 rerun rows (baselines and the hindsight grouping) that the frozen grids also have are identical in heldout_bpb and memory_bytes (0 rerun rows have no frozen counterpart) [post_parent_d4.csv @ 06352864a6a0, m3_d4.csv @ 2de940178142, m4_fine_d4.csv @ 70fe5c1cd666]
