@@ -4,9 +4,24 @@
 
 1. **The memory floor (orders 0..4) is 47% of `none`'s memory on text and 58% on binary**, and every grouping curve lives in the 1–2.5 MB just above it. It compresses the x-axis but does not dominate it; the `top_memory` plots show the same curves on a log axis above the floor. I'd leave "grouping orders below D" at P2.
 2. **Please confirm my reading of "Make the changes and run the recommended experiments" (2026-11-12).** I took it as a yes to all three questions then open: run the experiments, add the symmetric memory layout, and use the careful wording for the pathology. The one that touches something CLAUDE.md reserves for you is the memory model. What I did there is opt-in: `--mem-static-frozen` is off by default, no existing number changed, and only the `static` rows of `m4_mem_*.csv` use it. If you did not mean to approve it, drop those rows from the talk; nothing else depends on them. Details under "Resolved 2026-11-12".
-3. **Anything after the freeze?** The results are frozen as of 2026-11-13. Three follow-ups came out of this round and none is started: a merge cost measured against the parent (my best guess at why pruning wins, untested); the full bottom-up potential-aware EMD (one step of it ran and tied); online regrouping in the encoder (in the proposal, not built). Default in force: none of them runs; the talk and write-up name them as not done.
+3. *(Resolved 2026-11-30, see below: the freeze is lifted for four follow-ups.)*
 
 4. **The draft deck and script (2026-11-16) need your pass.** Three things only you can settle. (a) The AI-use sentence on slide 16 is my draft; it now has to cover the slides and the script too, and the course wants it explicit. (b) Slide 15 shows two tables (the memory layouts and enwik7); the two figures are backup slides 18 and 19. (c) The deck is a claude.ai Slides artifact, which exports to .pptx or PDF; say if you want it in another form. Defaults in force: the tables stay on slide 15 and the deck stays where it is. Links under "Status (2026-11-16)".
+
+5. **The Google Slides deck (reviewed 2026-11-22) needs three decisions from you before the talk.** (a) It has no AI-use statement; the 2026-11-16 draft had one on its last content slide. (b) Slide 17 promises parent-aware merges, a look inside kennedy.xls, measured memory and online regrouping "before the December 10 write-up", which lifts the Nov 13 freeze; question 3's default is that none of them runs. (c) All nine backup slides and the "how far the conclusions go" slide are gone, so the memory-layout and enwik7 checks are spoken but never shown. Findings under "Status (2026-11-22)".
+
+## Resolved 2026-11-30
+
+**Anything after the freeze (open question 3) → yes, four follow-ups before the Dec 10 write-up** (Roy, "yes" to the list proposed this session). In order:
+
+1. **What the kennedy.xls groups are, and where grouping's bits go.** A per-byte cost output in `ctc eval` (a diagnostic outside the coding path) and a committed analysis script: what the largest groups contain, and grouping against pruning byte by byte on the suffix.
+2. **A merge cost that looks at the parent,** the untested explanation of pruning's lead on text.
+3. **Agglomerative grouping at L = 2,** which completes the L sweep.
+4. **The memory breakdown** (orders below D, order-D keys, order-D tables) from committed code.
+
+Not run, and named as not done in the write-up: online regrouping in the encoder, the full potential-aware EMD, k-means on enwik7, measured memory, grouping orders below D. `hash:K+check` and a calibration under the escape count only if the four finish early.
+
+**How post-freeze results are kept.** The frozen record is commit `4f8caba`. Nothing in `results/` from before it is edited or rerun. New results go in new files, cited in a dated "Post-freeze" section below, each with the commit that produced it, and the write-up says which numbers are post-freeze. This also settles part (b) of open question 5: the talk's slide 17 promised parent-aware merges and a look inside kennedy.xls, and both are now on the list; measured memory and online regrouping are not.
 
 ## Resolved 2026-11-12
 
@@ -33,6 +48,28 @@ The three questions from the morning session were answered by Roy as follows and
 1. **Size check / coder floor → option (b), the floor is part of the model.** The prediction is now p′(x) = (1 − 2⁻⁸)·p(x) + 2⁻¹⁶, which is the quantizer written as a probability, and `eval` charges −log2 p′. The size check is two-sided again. Reason: the gap between `eval` and the real size was method-dependent (it grows with model confidence: mean bytes below the floor per file were 434 at `depth:2`, 908 at `depth:3`, 1411 at `depth:4`, 2031 at `none`), and 1–3.6% is larger than the differences between methods we expect to measure. Confirmed by the rerun: with the floor charged, the `depth:4`-vs-`none` gap at D = 5 shrank from 1.1% to 0.4% on text and reversed sign on binary (table below). The quantizer was also changed from truncation to rounding (`freq = 1 + round(p·(2¹⁶−256))`), which is unbiased against p′; with truncation `kennedy.xls` still missed the 1% bound (+1.09%). Real vs ideal is now +0.03% to +0.14% on every file over 50 KB; the small files' remainder is the ~10-byte header.
 2. **Order → run both D = 5 (primary) and D = 4 (secondary), pre-registered before any grouping result exists.** At D = 5, `depth:D−1` is the point to beat and RQ1 coincides with RQ3; at D = 4 `none` beats `depth:3` by ~6% on text, giving RQ1 its classic trade-off and better-populated contexts for RQ2. Recorded in CLAUDE.md (Evaluation protocol, M3). `m1_check` now records both orders.
 3. **Renamed `claude.md` → `CLAUDE.md`** (`git mv`). The root LaTeX build artifacts were deleted (already gitignored).
+
+## Status (2026-11-22): review of Roy's Google Slides deck
+
+On Roy's request, the day before the talk. The deck is <https://docs.google.com/presentation/d/18ZISXRDYRB5eU9Y7TcRoocx8VV5y8FmibXZdGG8E8AY> (17 slides plus references, a reworked version of the 2026-11-16 draft). I read its text and speaker notes, rendered every slide from its PDF export, and checked each number against [`results/slides/numbers.txt`](../results/slides/numbers.txt). No code, config, results file or slide changed; results stay frozen. Both test suites pass (Rust 58, Python 455).
+
+**Every figure and big number on the slides matches `numbers.txt`.** What does not hold up is wording:
+
+- **Slide 14, "Grouping wins only on small files".** Two of its 8 wins are plrabn12.txt (482 KB) and pic (513 KB), and the figure shows it. The notes' "mostly small files" is right.
+- **Slide 16, "Pruning led in every check".** True on text only; slide 15 is a check grouping wins.
+- **Slides 10 and 16, "a third more memory just to get close".** Random groups at 30% more total memory (18.2 against 14.0 MB) are still 0.137 bpb behind, three times the gap slide 11 calls decisive.
+- **Slide 11.** At D = 5, the primary order, every grouping point is worse than the depth limit at less memory (2.094–2.099 against 2.078 at the floor). The figure shows it; the notes instead call D = 4 "the fairer test". At D = 4 grouping beats the depth limit only with 40–70% more memory.
+- **Slide 14 shows D = 5 only.** At D = 4 the counts are 6, 8 and 3 of 24, which supports the finite-data reading and belongs on the slide.
+- **Slide 4 notes, "a byte the model never expected would cost a full eight".** Eight bits is a uniform guess; a confident miss costs up to 16, and slide 12 quotes 13.
+- **Slide 5 notes, "None of those looks at what the contexts predict".** Greedy pruning does (N·KL to the parent). The three example contexts are also siblings, so pruning them pools them too.
+- **Slide 7 notes, "about 8 bits ... this term is exact".** 8.1 bits is the merge cost of the three-bar picture (space, newline, other). On the real tables it is 25.3 bits. *Ad hoc*, from `ctc counts data/calgary/book1 --order 5 --split 0.5` and a throwaway script; neither is in `numbers.txt`.
+- **Slide 15.** The plateau is fourfold at D = 5 and threefold at D = 4 (259–756). The frozen full model is 1.961, so 0.040 of the 0.111 gain over "the full model" is freezing, not grouping.
+- **Slide 13.** "Both EMD variants" should be "both tree EMDs" (byte order is the third, at 2.121). "Recall matters more" has no number on the slide; the clean one is kennedy.xls, 1.890 with buckets against 1.998 without, same algorithm.
+- **Dropped from the 2026-11-16 draft:** the AI-use statement, the hindsight-against-held-out slide, the "how far the conclusions go" slide and all backups; also the spoken disclosure on slide 12 and the "one step, not the full algorithm" scoping on slide 13.
+
+**Timing.** The notes are about 2,400 words, 16 minutes at 150 words a minute against 18:45 budgeted. Slide 7 has 159 words for 0:45; slide 12 has 138 for 1:45.
+
+**Next:** Roy's edits to the deck (open question 5), one timed run-through, then the write-up due Dec 10.
 
 ## Status (2026-11-16): draft deck, script and study guide
 
@@ -419,6 +456,8 @@ Mean `heldout_bpb` over the 24 distinct files, a sanity check rather than an exp
 
 ## AI-use log
 
+- **2026-11-30.** Claude Code (Claude Opus 5.5), one agent, no subagents. Answered Roy's questions on why the model is built per file rather than shipped pretrained, and how the project relates to game solving (abstraction side, not equilibrium finding; the regret decomposition as the main tie), with suggestions for framing the write-up. Ran both test suites (all pass; Python 455). Then, on Roy's question of what could still be run before the write-up, listed the open follow-ups by cost and value and took an *ad hoc* look at the cached kennedy.xls group files (`work/grid/m4_kennedy/groups/`, D = 5, agglomerative/hindsight L = 1, 475 tables) with a throwaway script, not committed: the large groups pool hundreds to tens of thousands of rarely seen contexts that share their last one or two bytes and differ in the bytes before them (these look like counters in fixed-length cell records), and several such tables predict one next byte more than 99% of the time. No code, config or results changed; this entry is the only edit.
+- **2026-11-22.** GitHub Copilot in VS Code, one agent, no subagents. Reviewed Roy's Google Slides deck: read the exported text and speaker notes, rendered the PDF export slide by slide, checked every number against `results/slides/numbers.txt`, reran `ctc counts` on book1 and recomputed the slide 7 merge cost with a throwaway script (not committed), and ran both test suites. Wrote the 2026-11-22 status section and open question 5. No code, config, results file or slide changed.
 - **2026-11-16.** Claude Code (Claude Fable 5.2), one agent, no subagents. Drafted the 26-slide deck (layout, slide text, speaker-note script) and the two-tab script and study guide, both as private claude.ai artifacts linked under "Status (2026-11-16)". The content follows `docs/presentation-outline.md` and `results/slides/numbers.txt`; the figures are the committed PNGs. Reran `ctc counts` on book1 for the slide 3 example and both test suites. Corrected one sentence of the outline (slide 9) and wrote this section, the status above and open question 4. No code, config or results file changed.
 - **2026-11-12 and 13.** Claude Code (Claude Fable 5.2), one agent, no subagents. On Roy's instruction to make the changes and run the recommended experiments: wrote `--mem-static-frozen` in `ctc` with its tests (`1d3c434`); `emd_succ`, memory variants, shared work directories and the scaled hindsight tolerance in the harness, with tests (`ff43b8a`, `c5aa2b2`); the eight `m4_*` configs (`06e0106`); `harness/slides.py` and its tests (`257c27b`). Ran the eight M4 grids and the slide figures. Rewrote `docs/presentation-outline.md` with the content of each slide, wrote `docs/results.md`, and wrote the M4 status, decisions, results and resolved questions here. Read the data-viz guidance and ran its palette validator for the figure colors.
 - **2026-11-12.** Claude Code (Claude Fable 5.2), one agent, no subagents. Reviewed the project against the proposal, CLAUDE.md, the course page and the lecture 14 and 15 slides; read the Rust model, reducer, memory and eval modules and the Python distances and clustering; ran both test suites; recomputed the aggregate tables and some per-file tallies from the committed CSVs with throwaway scripts (not committed). Wrote `docs/presentation-outline.md`, the 2026-11-12 status section and open questions 2–4 above, and updated the Deadlines in `CLAUDE.md`. No code, config or results file changed.

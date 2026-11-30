@@ -14,7 +14,7 @@ Roy Huang's final project for CMU 15-888 Computational Game Solving (Fall 2026):
 - Non-goal: competing with PPMd or PAQ. The compressor is a test bed for abstraction methods.
 
 ## Deadlines
-- **Fri Nov 13, 2026: results freeze.** All numbers and plots final; nothing new after this.
+- **Fri Nov 13, 2026: results freeze.** All numbers and plots final; nothing new after this. *Lifted 2026-11-30 by Roy for four follow-ups only* (`docs/progress.md`, "Resolved 2026-11-30"); the frozen record is commit `4f8caba`, and post-freeze numbers go in new results files and are labelled as such.
 - Mon Nov 16: course final exam.
 - **Mon Nov 23: Roy's presentation** (lecture 24, third of three talks): 20 minutes, then 7 for Q&A and feedback. Outline: `docs/presentation-outline.md`.
 - **Thu Dec 10: write-up due.** It must declare AI use explicitly (course policy). Dates from the course page, checked 2026-11-12.
