@@ -221,6 +221,34 @@ pub enum TopLayout {
     },
 }
 
+/// What the order-D level contributes at the current position, after
+/// `prepare`. A diagnostic for `ctc eval --costs-out`: the coding path never
+/// reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TopUse {
+    /// Nothing: the context does not exist yet (position < D), the level is
+    /// frozen and does not store it (so it backs off to order D-1), or its
+    /// table is still empty, which the blend skips.
+    Absent,
+    /// The context's own table.
+    Own,
+    /// A table shared by a group (`group:`, `random:`).
+    Group,
+    /// A `hash:K` slot.
+    Slot,
+}
+
+impl TopUse {
+    pub fn name(self) -> &'static str {
+        match self {
+            TopUse::Absent => "absent",
+            TopUse::Own => "own",
+            TopUse::Group => "group",
+            TopUse::Slot => "slot",
+        }
+    }
+}
+
 /// The context model. Use `prepare` before each byte, then `prob` or
 /// `distribution`, then `update` with the actual byte.
 pub struct Model {
@@ -378,6 +406,23 @@ impl Model {
         self.hist = (self.hist << 8) | x as u64;
         self.pos += 1;
         self.prepared = false;
+    }
+
+    /// What the order-D level contributes to the current prediction (see
+    /// `TopUse`). Call after `prepare`.
+    pub fn top_use(&self) -> TopUse {
+        debug_assert!(self.prepared);
+        let i = self.cur[self.order];
+        if i == NONE || self.tables[i as usize].total == 0 {
+            return TopUse::Absent;
+        }
+        if let TopMode::Hashed(_) = self.top_mode {
+            return TopUse::Slot;
+        }
+        match self.groups {
+            Some((base, k)) if (base..base + k).contains(&i) => TopUse::Group,
+            _ => TopUse::Own,
+        }
     }
 
     /// The table of an order-d context, if it is stored. Only meaningful for

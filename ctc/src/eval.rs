@@ -6,7 +6,7 @@
 //! split from prefix counts only, and `heldout_bpb` is measured on the suffix.
 
 use crate::memory::{MemoryModel, MemoryReport};
-use crate::model::{floored, order_mask, Model};
+use crate::model::{floored, order_mask, Model, TopUse};
 use crate::reduce::{count_distinct, Built, ReduceSpec, Reducer};
 
 /// floor(split * n), clamped to [0, n].
@@ -22,6 +22,9 @@ pub struct EvalOptions {
     /// Apply a `group:` file from the first byte, not at the split. Used only
     /// by the adaptive-merge-cost calibration (CLAUDE.md, Evaluation protocol).
     pub apply_at_start: bool,
+    /// Keep every byte's cost and what order D contributed to it
+    /// (`EvalResult::costs`). A diagnostic; it changes no other field.
+    pub record_costs: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -44,6 +47,11 @@ pub struct EvalResult {
     pub memory: MemoryReport,
     /// Highest order the model actually stores.
     pub effective_order: usize,
+    /// With `EvalOptions::record_costs`, one entry per byte: −log2 p′(x_t)
+    /// and what the order-D level contributed. Summed in order, the entries
+    /// before and after `split_pos` give `prefix_bits` and `suffix_bits`
+    /// bit for bit. Empty otherwise.
+    pub costs: Vec<(f64, TopUse)>,
 }
 
 impl EvalResult {
@@ -132,6 +140,7 @@ pub fn evaluate_with(
     };
     let mut bits = [0.0f64; 2];
     let mut built = None;
+    let mut costs = Vec::with_capacity(if options.record_costs { data.len() } else { 0 });
     for (t, &x) in data.iter().enumerate() {
         if t == split_pos {
             built = Some(build(&mut model)?);
@@ -139,6 +148,15 @@ pub fn evaluate_with(
         model.prepare();
         let p = floored(model.prob(x));
         bits[(t >= split_pos) as usize] -= p.log2();
+        if options.record_costs {
+            // `depth:d` with d < D has no order-D level at all.
+            let top = if eff == order {
+                model.top_use()
+            } else {
+                TopUse::Absent
+            };
+            costs.push((-p.log2(), top));
+        }
         model.update(x);
     }
     let built = match built {
@@ -156,5 +174,6 @@ pub fn evaluate_with(
         hindsight_loss_bits: built.hindsight_loss_bits,
         memory: options.memory.report(&model, order),
         effective_order: eff,
+        costs,
     })
 }

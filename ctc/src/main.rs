@@ -14,7 +14,7 @@ usage:
   ctc counts FILE [--order D] [--split S] -o OUT.tsv
   ctc eval FILE [--order D] [--split S] [--reduce SPEC] [--seed N] [--json]
            [--mem-ctx-bytes N] [--mem-map-factor F] [--mem-static-frozen]
-           [--apply-at-start]
+           [--apply-at-start] [--costs-out COSTS.tsv]
   ctc compress IN OUT [--order D] [--split S] [--reduce SPEC] [--seed N]
            [--no-verify] [--json]
   ctc decompress IN OUT [--order D] [--reduce SPEC]
@@ -165,6 +165,19 @@ fn cmd_counts(raw: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `--costs-out`: a header line, then one line per byte of the file, in
+/// order: its cost −log2 p′ in bits (shortest round-trip decimal) and what
+/// the order-D level contributed (`model::TopUse::name`).
+fn costs_tsv(r: &ctc::eval::EvalResult) -> String {
+    use std::fmt::Write as _;
+    let mut s = String::with_capacity(16 * r.costs.len() + 16);
+    s.push_str("bits\ttop\n");
+    for &(bits, top) in &r.costs {
+        writeln!(s, "{bits}\t{}", top.name()).unwrap();
+    }
+    s
+}
+
 fn cmd_eval(raw: &[String]) -> Result<(), String> {
     let a = Args::parse(
         raw,
@@ -175,6 +188,7 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
             "--seed",
             "--mem-ctx-bytes",
             "--mem-map-factor",
+            "--costs-out",
         ],
         &["--json", "--apply-at-start", "--mem-static-frozen"],
     )?;
@@ -187,9 +201,11 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
         static_frozen: a.flag("--mem-static-frozen"),
         ..MemoryModel::default()
     };
+    let costs_out = a.opts.get("--costs-out");
     let options = EvalOptions {
         memory,
         apply_at_start: a.flag("--apply-at-start"),
+        record_costs: costs_out.is_some(),
     };
     let reducer = Reducer::new(spec.clone(), seed)?;
     let data = read(file)?;
@@ -201,6 +217,9 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
         &reducer,
         &options,
     )?;
+    if let Some(path) = costs_out {
+        write(path, costs_tsv(&r).as_bytes())?;
+    }
     let mut j = Json::new();
     j.str("file", file)
         .int("order", order as u64)

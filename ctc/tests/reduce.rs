@@ -399,6 +399,7 @@ fn memory_constants_can_be_changed() {
                 ..Default::default()
             },
             apply_at_start: false,
+            ..Default::default()
         };
         evaluate_with(&data, ORDER, split(&data), &r, &o).unwrap()
     };
@@ -420,6 +421,7 @@ fn static_frozen_charges_frozen_contexts_like_an_identity_grouping() {
             ..Default::default()
         },
         apply_at_start: false,
+        ..Default::default()
     };
     let eval = |s: &str, o: &EvalOptions| {
         evaluate_with(&data, ORDER, split(&data), &reducer(&spec(s)), o).unwrap()
@@ -676,4 +678,80 @@ fn n_distinct_is_reported() {
     let r = run(&data, "none");
     assert!(r.n_distinct >= 1 && r.n_distinct <= r.n_ctx);
     assert_eq!(run(&data, "depth:1").n_distinct, r.n_distinct);
+}
+
+#[test]
+fn per_byte_costs_sum_to_the_totals_and_say_what_order_d_did() {
+    use ctc::model::TopUse::{self, Absent, Group, Own, Slot};
+    let data = sample();
+    let sp = split(&data);
+    let prefix: BTreeMap<u64, u64> = prefix_snapshot(&data, ORDER, sp)
+        .into_iter()
+        .map(|(k, syms)| (k, syms.iter().map(|&(_, c)| c as u64).sum()))
+        .collect();
+    let identity = write_groups(&data, "costs_identity.tsv", |i| i as u64);
+    let pooled = write_groups(&data, "costs_pooled.tsv", |i| (i % 3) as u64);
+    let specs = [
+        "none".to_string(),
+        "none-frozen".into(),
+        "prune-count:2".into(),
+        "hash:64".into(),
+        "depth:1".into(),
+        group_spec(&identity, ""),
+        group_spec(&pooled, "+grow"),
+    ];
+    let o = EvalOptions {
+        record_costs: true,
+        ..Default::default()
+    };
+    let sum = |c: &[(f64, TopUse)]| c.iter().fold(0.0, |acc, e| acc + e.0);
+    for s in &specs {
+        let r = reducer(&spec(s));
+        let plain = evaluate(&data, ORDER, sp, &r).unwrap();
+        let rec = evaluate_with(&data, ORDER, sp, &r, &o).unwrap();
+        assert!(plain.costs.is_empty());
+        assert_eq!(rec.costs.len(), data.len(), "{s}");
+        same_bits(plain.prefix_bits, rec.prefix_bits, s);
+        same_bits(plain.suffix_bits, rec.suffix_bits, s);
+        same_bits(sum(&rec.costs[..sp]), rec.prefix_bits, s);
+        same_bits(sum(&rec.costs[sp..]), rec.suffix_bits, s);
+        // Contexts seen before position t, and those first seen after the split.
+        let mut seen = BTreeSet::new();
+        let mut slots = 0;
+        for (t, &(_, top)) in rec.costs.iter().enumerate() {
+            if t < ORDER {
+                assert_eq!(top, Absent, "{s} at {t}");
+                continue;
+            }
+            let key = bytes_key(&data[t - ORDER..t]);
+            let before = seen.contains(&key);
+            let in_prefix = prefix.get(&key).copied();
+            let want = if s == "depth:1" {
+                Some(Absent)
+            } else if t < sp || s == "none" {
+                Some(if before { Own } else { Absent })
+            } else if s == "none-frozen" {
+                Some(if in_prefix.is_some() { Own } else { Absent })
+            } else if s == "prune-count:2" {
+                Some(if in_prefix >= Some(2) { Own } else { Absent })
+            } else if s.starts_with("hash:") {
+                assert!(matches!(top, Slot | Absent), "{s} at {t}");
+                slots += (top == Slot) as usize;
+                None
+            } else if in_prefix.is_some() {
+                Some(Group)
+            } else if s.ends_with("+grow") {
+                Some(if before { Own } else { Absent })
+            } else {
+                Some(Absent)
+            };
+            if let Some(w) = want {
+                assert_eq!(top, w, "{s} at {t}");
+            }
+            seen.insert(key);
+        }
+        if s.starts_with("hash:") {
+            assert!(slots > 0);
+        }
+    }
 }
