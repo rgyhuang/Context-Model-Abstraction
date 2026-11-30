@@ -84,6 +84,7 @@ class Layout:
     record: np.ndarray  # record name per byte: INTEGER, BOOLERR, other, or none
     field: np.ndarray  # field name per byte
     cells: list[tuple[int, int, int]]  # (record start, row, column) of each complete cell
+    row: np.ndarray  # row number per byte of a complete cell record, -1 elsewhere
 
 
 def parse_biff2(data: bytes) -> Layout:
@@ -98,6 +99,7 @@ def parse_biff2(data: bytes) -> Layout:
     record = np.full(n, "none", dtype=object)
     field = np.full(n, "trailing", dtype=object)
     cells: list[tuple[int, int, int]] = []
+    rows = np.full(n, -1, dtype=np.int64)
     pos = 0
     while pos + 4 <= n:
         rtype, length = struct.unpack_from("<HH", data, pos)
@@ -108,13 +110,14 @@ def parse_biff2(data: bytes) -> Layout:
             if end - pos == 4 + length:
                 row, col = struct.unpack_from("<HH", data, pos + 4)
                 cells.append((pos, row, col))
+                rows[pos:end] = row
         else:
             record[pos:end] = "other"
             field[pos:pos + 2] = "type"
             field[pos + 2:pos + 4] = "length"
             field[pos + 4:end] = "data"
         pos += 4 + length
-    return Layout(record, field, cells)
+    return Layout(record, field, cells, rows)
 
 
 def column_role_counts(data: bytes, layout: Layout, order: int, split_pos: int) -> dict[bytes, int]:
@@ -134,6 +137,42 @@ def suffix_columns(data: bytes, layout: Layout, order: int, split_pos: int,
                    dtype=np.int64)
     seen = np.array([data[i - order:i] in prefix for i in pos], dtype=bool)
     return pos, seen
+
+
+def first_half_occurrences(data: bytes, layout: Layout, order: int, split_pos: int,
+                           contexts: list[bytes]) -> dict[bytes, collections.Counter]:
+    """For each context, the (field, row) of the byte that followed it, over the first half."""
+    want = set(contexts)
+    out: dict[bytes, collections.Counter] = {x: collections.Counter() for x in contexts}
+    for i in range(order, split_pos):
+        ctx = data[i - order:i]
+        if ctx in want:
+            out[ctx][(str(layout.field[i]), int(layout.row[i]))] += 1
+    return out
+
+
+def describe_occurrences(occ: dict[bytes, collections.Counter]) -> list[str]:
+    """Group contexts by the fields that followed them in the first half."""
+    kinds: collections.Counter[tuple] = collections.Counter()
+    for ctx in sorted(occ):
+        fields = collections.Counter()
+        for (fld, _), k in occ[ctx].items():
+            fields[fld] += k
+        kinds[tuple(sorted(fields.items()))] += 1
+    out = []
+    for kind, n in sorted(kinds.items(), key=lambda e: (-e[1], e[0])):
+        desc = ", ".join(f"{k} x {fld}" for fld, k in kind)
+        out.append(f"{n} context(s) followed in the first half by: {desc}")
+    all_rows = collections.Counter()
+    for ctx in occ:
+        for (fld, row), k in occ[ctx].items():
+            all_rows[(fld, row)] += k
+    by_field: dict[str, set[int]] = collections.defaultdict(set)
+    for fld, row in all_rows:
+        by_field[fld].add(row)
+    out.append("rows of those first-half occurrences: " + "; ".join(
+        f"{fld} in rows {sorted(r)}" for fld, r in sorted(by_field.items())))
+    return out
 
 
 @dataclass
@@ -314,7 +353,8 @@ def run_order(data: bytes, layout: Layout, order: int, head: str, strict: bool) 
                             "top_absent": uses["absent"], "git_rev": head})
     return {"sp": sp, "roles": roles, "sweep": sweep, "fields": fields, "columns": columns, "costs": costs,
             "col_pos": col_pos, "col_seen": col_seen, "aliased_ctx": aliased_ctx,
-            "caches": collections.Counter(caches), "prefix": prefix}
+            "caches": collections.Counter(caches), "prefix": prefix,
+            "first_half": first_half_occurrences(data, layout, order, sp, aliased_ctx)}
 
 
 def _write_csv(path: Path, rows: list[dict]) -> None:
@@ -403,6 +443,8 @@ def numbers(data: bytes, layout: Layout, results: dict[int, dict], head: str) ->
             f"top byte {best['top_share']:.1%}, escape {best['escape']:,}, column counts {best['column_counts']:,} "
             f"from {best['column_contexts']} column contexts",
         ]
+        lines.append("the aliased contexts, by what followed them in the first half:")
+        lines += [f"  {x}" for x in describe_occurrences(r["first_half"])]
         lines.append("the table serving them along the k sweep (runs of k with the same table):")
         lines += [f"  {x}" for x in sweep_runs([w for w in r["sweep"] if w["k"]])]
         pre = r["sweep"][-1]

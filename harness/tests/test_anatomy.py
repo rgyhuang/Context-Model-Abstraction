@@ -36,6 +36,7 @@ def test_parse_biff2_labels_cells_other_records_and_a_trailing_header():
     assert data[8 + anatomy.COLUMN_OFFSET] == 1
     assert list(lay.record[21:34]) == ["BOOLERR"] * 13
     assert list(lay.record[34:]) == ["none"] * 3 and list(lay.field[34:]) == ["trailing"] * 3
+    assert set(lay.row[:8]) == {-1} and set(lay.row[8:34]) == {7} and set(lay.row[34:]) == {-1}
 
 
 def test_a_truncated_cell_is_labelled_but_not_listed():
@@ -56,6 +57,20 @@ def test_column_roles_and_aliased_suffix_columns():
     assert pos.tolist() == [32, 45] and seen.tolist() == [True, True]
     pos, seen = anatomy.suffix_columns(data, lay, order, split, set())
     assert seen.tolist() == [False, False]
+
+
+def test_first_half_occurrences_name_the_following_field_and_row():
+    # Row 9's length-and-row bytes followed by column 5 read like row 5's column context.
+    data = cell(0x0005, 9, 5) + cell(0x0005, 5, 0) + cell(0x0005, 5, 1)
+    lay = anatomy.parse_biff2(data)
+    order = 5
+    alias = data[13 + 1:13 + 6]  # the context of row 5's first column byte
+    assert data[3:8] == alias  # the same five bytes inside row 9's record
+    occ = anatomy.first_half_occurrences(data, lay, order, 26, [alias])
+    assert occ[alias] == {("format", 9): 1, ("column_lo", 5): 1}
+    lines = anatomy.describe_occurrences(occ)
+    assert lines[0] == "1 context(s) followed in the first half by: 1 x column_lo, 1 x format"
+    assert lines[1] == "rows of those first-half occurrences: column_lo in rows [5]; format in rows [9]"
 
 
 def test_alias_table_pools_the_right_members():
