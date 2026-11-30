@@ -24,7 +24,10 @@ imperfect-information games:
   bound-minimizing distance, the increase in the objective if two clusters
   merge. ``hindsight`` is the agglomerative-IB cost (Slonim & Tishby 1999);
   ``adaptive`` is the code-length criterion of context quantization
-  (Forchhammer & Wu 2007).
+  (Forchhammer & Wu 2007). ``parent`` (post-freeze, 2026-11-30) is the
+  adaptive cost measured against the parent: a table's prior is the
+  prediction it backs off to, so a merge is judged by what the shared table
+  adds over the members' parents (``ParentMergeCost``).
 - ``l1`` and ``l2``: plain baselines.
 
 The feature distances are linear in p, so a count-weighted element-wise mean of
@@ -321,6 +324,84 @@ class MergeCost:
         common = (self.f(ax + bx) - self.f(ax) - self.f(bx)).sum(axis=1)
         na, nb = float(a.sum()), B.sum(axis=1).astype(float)
         return self.F(na + nb) - self.F(na) - self.F(nb) - common
+
+    def pair(self, a: np.ndarray, b: np.ndarray) -> float:
+        return float(self.row(np.asarray(a), np.asarray(b)[None, :])[0])
+
+
+# ---- the merge cost measured against the parent (post-freeze, 2026-11-30) ----
+
+def blend_predictions(levels) -> tuple[dict[bytes, int], np.ndarray]:
+    """The model's prediction at the split for every context of the top level.
+
+    ``levels[d]`` is the order-d prefix ``Counts`` (``ctc counts --order d``),
+    d = 0..top. Each order blends on top of the next lower one with Witten-Bell,
+    p_c(x) = (n_c(x) + u_c p_parent(x)) / (N_c + u_c), down to the uniform
+    order -1, as the model's unshared tables do (escape count = distinct
+    symbols). Returns (context -> row, the p of each top-level context as a
+    dense (n, 256) matrix), before the coder's floor.
+    """
+    index: dict[bytes, int] = {b"": 0}
+    P = np.full((1, N_SYMBOLS), 1.0 / N_SYMBOLS)
+    for d, c in enumerate(levels):
+        if c.n_ctx and c.order != d:
+            raise ValueError(f"levels[{d}] holds order-{c.order} contexts")
+        dense = c.counts.toarray().astype(float)
+        u = c.distinct().astype(float)
+        n = dense.sum(axis=1)
+        rows = np.fromiter((index[ctx[1:]] if d else 0 for ctx in c.contexts), dtype=np.int64,
+                           count=c.n_ctx)
+        P = (dense + u[:, None] * P[rows]) / (n + u)[:, None]
+        index = {ctx: i for i, ctx in enumerate(c.contexts)}
+    return index, P
+
+
+class ParentMergeCost:
+    """The adaptive merge cost measured against the parent, in bits.
+
+    A grouped context reads its group's table and backs off to its own parent,
+    with p(x) = (n_g(x) + e_g q(x)) / (N_g + e_g) (CLAUDE.md, Model). The
+    ``adaptive`` cost scores a table against a uniform prior, which the model
+    never uses; this one scores it against the prediction it backs off to, so
+    a merge is judged by what the shared table adds over the members' parents
+    (the parent is the next-coarser abstraction, as in Kroer & Sandholm's
+    bound, where refining is judged against what it refines).
+
+    A point is a row [n (256) | Q (256) | e]: its pooled counts, the sum over
+    its contexts of N_s times the parent's prediction, and its escape count
+    e = sum of u_s. All three add under a merge. A table's code length is the
+    Dirichlet-multinomial with concentration e and prior mean q = Q / N, which
+    is the sequential cost of (n(x) + e q(x)) / (N + e) from an empty table.
+    Two approximations to the model: the escape count is held at its final
+    value, and the members' parents are replaced by their count-weighted mean.
+    A context seen once costs exactly -log2 q(x), what dropping it costs.
+    The cost can be negative.
+    """
+
+    kind = "parent"
+    width = 2 * N_SYMBOLS + 1
+
+    @staticmethod
+    def _log_prob(n: np.ndarray, Q: np.ndarray, e: np.ndarray) -> np.ndarray:
+        """Natural-log Dirichlet-multinomial probability of each row's counts."""
+        N = n.sum(axis=1)
+        r, x = np.nonzero(n > 0)
+        t = e[r] * Q[r, x] / N[r]
+        terms = gammaln(n[r, x] + t) - gammaln(t)
+        return gammaln(e) - gammaln(N + e) + np.bincount(r, terms, minlength=n.shape[0])
+
+    def code_length(self, R: np.ndarray) -> np.ndarray:
+        """Bits to code each row's counts from an empty table (rows as in the class doc)."""
+        R = np.atleast_2d(np.asarray(R, float))
+        S = N_SYMBOLS
+        return -self._log_prob(R[:, :S], R[:, S:2 * S], R[:, 2 * S]) / LN2
+
+    def row(self, a: np.ndarray, B: np.ndarray) -> np.ndarray:
+        """The cost of merging point ``a`` with each row of ``B``."""
+        a = np.asarray(a, float)
+        B = np.atleast_2d(np.asarray(B, float))
+        M = B + a
+        return self.code_length(M) - self.code_length(a[None, :])[0] - self.code_length(B)
 
     def pair(self, a: np.ndarray, b: np.ndarray) -> float:
         return float(self.row(np.asarray(a), np.asarray(b)[None, :])[0])

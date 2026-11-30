@@ -10,7 +10,12 @@ every one weights a context by its count N_s, so the objective is bits:
   restarts (Johanson et al. 2013; Ganzfried & Sandholm 2014), with
   count-weighted element-wise mean centroids.
 - ``agglomerate``: greedy merging by merge cost (Slonim & Tishby 1999; Brown
-  et al. 1992); one run yields every k.
+  et al. 1992); one run yields every k. With ``distance="parent"``
+  (post-freeze, 2026-11-30) the cost is measured against each context's
+  parent (``distances.ParentMergeCost``; the per-point data is
+  ``parent_state``), and ``drop_mask`` lets a group fall back to its members'
+  parents when its table does not pay for itself: each information set
+  either shares a table or reverts to the next-coarser abstraction.
 - ``pairwise_cluster``: Brown, Ganzfried & Sandholm 2015, Algorithm 3, for
   costs without centroids.
 - Bucketing L: their hierarchical abstraction, a recall knob: only contexts
@@ -34,7 +39,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 import scipy.sparse as sp
 
-from harness.distances import DATA_DISTANCES, DEFAULT_ALPHA, FEATURE_DISTANCES, FeatureDistance, MergeCost
+from harness.distances import (DATA_DISTANCES, DEFAULT_ALPHA, FEATURE_DISTANCES, FeatureDistance, MergeCost,
+                               ParentMergeCost)
 
 _KL_NAMES = ("kl", "hindsight")
 
@@ -519,12 +525,65 @@ def _merge_sequences(
     return out
 
 
+@dataclass
+class ParentState:
+    """What ``ParentMergeCost`` needs per point, beyond its counts; all additive."""
+
+    Q: np.ndarray  # (n_points, 256): sum over the point's contexts of N_s * the parent's prediction
+    escape: np.ndarray  # (n_points,): sum of the contexts' distinct counts u_s
+    drop_bits: np.ndarray  # (n_points,): bits of the point's counts under its contexts' parents
+
+    def rows(self, points: Points, idx: np.ndarray | None = None) -> np.ndarray:
+        """The points as [counts | Q | escape] rows (ParentMergeCost's layout)."""
+        idx = np.arange(points.n) if idx is None else idx
+        return np.hstack([_dense(points.counts[idx]), self.Q[idx], self.escape[idx, None]])
+
+
+def parent_state(contexts: Sequence[bytes], counts: sp.csr_matrix, points: Points,
+                 parent_index: dict[bytes, int], parent_pred: np.ndarray) -> ParentState:
+    """Per-point parent data for ``agglomerate(..., distance="parent")``.
+
+    ``parent_index`` and ``parent_pred`` are ``distances.blend_predictions`` of
+    the order 0..D-1 prefix counts: each context's parent is its suffix one
+    byte shorter, and its prediction is the model's blend at the split.
+    """
+    counts = counts.tocsr()
+    rows = np.fromiter((parent_index[c[1:]] for c in contexts), dtype=np.int64, count=len(contexts))
+    totals = np.asarray(counts.sum(axis=1), float).ravel()
+    W = sp.csr_matrix((totals, (points.members, rows)), shape=(points.n, parent_pred.shape[0]))
+    Q = np.asarray(W @ parent_pred)
+    escape = np.bincount(points.members, np.diff(counts.indptr).astype(float), minlength=points.n)
+    per_row = np.diff(counts.indptr)
+    q = parent_pred[np.repeat(rows, per_row), counts.indices]
+    bits = -counts.data * np.log2(q)
+    drop = np.bincount(points.members, np.bincount(np.repeat(np.arange(len(contexts)), per_row), bits,
+                                                   minlength=len(contexts)), minlength=points.n)
+    return ParentState(Q=Q, escape=escape, drop_bits=drop)
+
+
+def drop_mask(points: Points, state: ParentState, labels: np.ndarray) -> np.ndarray:
+    """Per point: does its group fall back to the parents instead of keeping a table?
+
+    ``labels`` are point labels. A group is dropped when coding its counts
+    with its members' parents costs no more than learning its table
+    (``ParentMergeCost.code_length``); on a tie it is dropped, since that also
+    saves the memory. A context seen once always ties.
+    """
+    k = int(labels.max()) + 1
+    R = np.zeros((k, ParentMergeCost.width))
+    np.add.at(R, labels, state.rows(points))
+    keep_bits = ParentMergeCost().code_length(R)
+    drop_bits = np.bincount(labels, state.drop_bits, minlength=k)
+    return (drop_bits <= keep_bits)[labels]
+
+
 def agglomerate(
     points: Points,
     distance: str = "hindsight",
     alpha: float = DEFAULT_ALPHA,
     seed: int = 0,
     max_cell: int = 2000,
+    parent: ParentState | None = None,
 ) -> Agglomeration:
     """Greedy agglomerative merging by merge cost.
 
@@ -532,12 +591,19 @@ def agglomerate(
     next byte. A cell above ``max_cell`` points is pre-split with KL k-means
     first. When the cells are used up, the remaining clusters of each bucket
     merge freely, so one run yields every k down to one group per bucket.
+    ``distance="parent"`` needs ``parent`` (``parent_state``).
     """
-    if distance not in ("hindsight", "adaptive"):
-        raise ValueError("agglomerative clustering needs a merge cost: hindsight or adaptive")
-    cost = MergeCost(distance, alpha)
-    A = _dense(points.counts)
-    top_byte = np.argmax(A, axis=1)  # first maximum: the lowest byte on ties
+    if distance == "parent":
+        if parent is None:
+            raise ValueError("the parent merge cost needs parent_state(...)")
+        cost = ParentMergeCost()
+        A = parent.rows(points)
+    elif distance in ("hindsight", "adaptive"):
+        cost = MergeCost(distance, alpha)
+        A = _dense(points.counts)
+    else:
+        raise ValueError("agglomerative clustering needs a merge cost: hindsight, adaptive or parent")
+    top_byte = np.argmax(A[:, :256], axis=1)  # first maximum: the lowest byte on ties
     rng = np.random.default_rng(seed)
     cells: dict[tuple[int, int], list[int]] = {}
     for i in range(points.n):

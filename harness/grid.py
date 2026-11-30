@@ -45,7 +45,13 @@ Config keys (see configs/*.toml):
                 --order 1` of the prefix, for its ground distance;
                 min_count = m > 1 clusters only contexts seen >= m times and
                 drops the rest (`+partial`), with fractions of the n_distinct
-                among those survivors
+                among those survivors;
+                distance = "parent" (agglomerative only) is the merge cost
+                measured against the parent, and takes `ctc counts --order d`
+                for d < D to build the parents' predictions; drop = true
+                (with distance "parent") lets a group whose table does not pay
+                for itself fall back to its members' parents (`+partial`,
+                method "group+drop")
 """
 
 from __future__ import annotations
@@ -68,7 +74,8 @@ import numpy as np
 from harness import clustering as cl
 from harness.corpus import ENWIK_FILES, FILES, REPO_ROOT, CorpusFile
 from harness.counts import Counts, load_counts, load_groups, write_groups
-from harness.distances import DATA_DISTANCES, DEFAULT_ALPHA, FeatureDistance, order1_matrix, successor_emd
+from harness.distances import (DATA_DISTANCES, DEFAULT_ALPHA, FeatureDistance, blend_predictions, order1_matrix,
+                               successor_emd)
 
 CTC = REPO_ROOT / "ctc" / "target" / "release" / "ctc"
 WORK = REPO_ROOT / "work" / "grid"
@@ -114,6 +121,7 @@ class Job:
     alpha: float = NO_ALPHA
     grow: bool = False
     min_count: int = 1  # > 1: cluster only contexts seen that often, drop the rest (+partial)
+    drop: bool = False  # groups whose table does not pay fall back to the parents (+partial)
     mem_variant: str = ""  # tag of a [[memory]] variant; "" = the config's own constants
 
     def key(self) -> tuple:
@@ -237,13 +245,18 @@ def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: i
         L = int(g.get("bucket_L", 0))
         grow = bool(g.get("grow", False))
         min_count = int(g.get("min_count", 1))
+        drop = bool(g.get("drop", False))
+        if distance == "parent" and clustering != "agglomerative":
+            raise ValueError("the parent merge cost is implemented for agglomerative clustering only")
+        if drop and distance != "parent":
+            raise ValueError("drop = true needs distance = \"parent\"")
         n_points = n_distinct if min_count <= 1 else (survivors or {})[min_count]
         alphas = g.get("alpha", DEFAULT_ALPHA)
         alphas = [float(a) for a in (alphas if isinstance(alphas, list) else [alphas])]
         if distance != "adaptive":
             alphas = [NO_ALPHA]
         seeds = g.get("seeds", plan.seeds) if clustering in SEEDED_CLUSTERINGS else [0]
-        suffix = ("+grow" if grow else "") + ("+partial" if min_count > 1 else "")
+        suffix = ("+grow" if grow else "") + ("+partial" if min_count > 1 else "") + ("+drop" if drop else "")
         method = "group" + suffix
         if clustering == "lossless":
             jobs.append(Job(**base, method="lossless" + suffix, k=0, k_frac=None, seed=0,
@@ -267,7 +280,8 @@ def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: i
                 for s in seeds:
                     jobs.append(Job(**base, method=method, k=k, k_frac=frac, seed=s,
                                     distance=distance, clustering=clustering, bucket_L=L,
-                                    alpha=alpha, grow=grow, k_of="n_distinct", min_count=min_count))
+                                    alpha=alpha, grow=grow, k_of="n_distinct", min_count=min_count,
+                                    drop=drop))
     if plan.memory:  # every row once per memory variant: same bits, different memory
         jobs = [replace(j, mem_variant=tag) for tag in plan.memory for j in jobs]
     return jobs
@@ -306,6 +320,8 @@ def _group_path(work: Path, job: Job) -> Path:
     tag = f"{job.file}_D{job.order}_s{job.split}_{job.clustering}_{job.distance or 'none'}_L{job.bucket_L}"
     if job.min_count > 1:
         tag += f"_m{job.min_count}"
+    if job.drop:
+        tag += "_drop"
     if job.distance == "adaptive":
         tag += f"_a{job.alpha:g}"
     tag += f"_k{job.k}_seed{job.seed}"
@@ -323,13 +339,14 @@ def job_hindsight(c: Counts, parent: Counts | None, job: Job, labels: np.ndarray
     plus the grouping part, as ctc computes it.
     """
     loss = cl.hindsight_loss(c.counts, labels)
-    if job.min_count > 1:
+    if job.min_count > 1 or job.drop:
         loss += cl.pruning_loss(c.contexts, c.counts, parent.contexts, parent.counts, labels < 0)
     return loss
 
 
 def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path, parent: Counts | None = None,
                       distances: dict[str, FeatureDistance] | None = None,
+                      predictions: tuple[dict[bytes, int], np.ndarray] | None = None,
                       ) -> dict[Path, tuple[float, float]]:
     """Write the group files these grouping jobs need.
 
@@ -337,7 +354,9 @@ def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path, parent: Cou
     Jobs that differ only in their memory variant share one file. An
     agglomerative run's time is shared equally by the files it yields.
     ``parent`` holds the order D-1 counts, needed only for min_count jobs;
-    ``distances`` holds the data-built feature distances (emd_succ).
+    ``distances`` holds the data-built feature distances (emd_succ);
+    ``predictions`` the parents' predictions (``blend_predictions``) for the
+    parent merge cost.
     """
     todo: list[Job] = []
     paths: set[Path] = set()
@@ -375,13 +394,20 @@ def build_group_files(work: Path, jobs: list[Job], counts_tsv: Path, parent: Cou
             for j in members:
                 emit(j, full, 0.0)
             continue
-        buckets = cl.bucket_ids([c.contexts[i] for i in kept], j0.bucket_L)
+        kept_contexts = [c.contexts[i] for i in kept]
+        buckets = cl.bucket_ids(kept_contexts, j0.bucket_L)
         points = cl.lossless_prepass(c.counts[kept], buckets)
-        tree = cl.agglomerate(points, j0.distance, j0.alpha, seed=0)
+        state = None
+        if j0.distance == "parent":
+            state = cl.parent_state(kept_contexts, c.counts[kept], points, *predictions)
+        tree = cl.agglomerate(points, j0.distance, j0.alpha, seed=0, parent=state)
         seconds = (time.time() - t0) / len(members)
         for j in members:
             labels = tree.labels_no_gain() if j.k == 0 else tree.labels(j.k)
-            full[kept] = labels[points.members]
+            out_labels = labels[points.members].copy()
+            if j.drop:
+                out_labels[cl.drop_mask(points, state, labels)[points.members]] = -1
+            full[kept] = out_labels
             emit(j, full, seconds)
 
     for j in todo:
@@ -406,7 +432,7 @@ def spec_of(job: Job, work: Path) -> str:
         return f"random:{job.k}"
     # lossless / group, with or without +grow and +partial
     return (f"group:{_group_path(work, job)}" + ("+grow" if job.grow else "")
-            + ("+partial" if job.min_count > 1 else ""))
+            + ("+partial" if job.min_count > 1 or job.drop else ""))
 
 
 def hindsight_tolerance(loss_bits: float, prefix_bytes: int) -> float:
@@ -460,14 +486,20 @@ def _file_order_worker(args: tuple) -> list[dict]:
     seen: set[tuple] = set()
     jobs = [j for j in jobs if not (j.key() in seen or seen.add(j.key()))]
     parent = None
-    if any(j.min_count > 1 for j in jobs):
+    predictions = None
+    if any(j.distance == "parent" for j in jobs):
+        # The parents' predictions at the split, from the order 0..D-1 prefix counts.
+        levels = [load_counts(ensure_counts(work, f, d, plan.split)) for d in range(order)]
+        predictions = blend_predictions(levels)
+        parent = levels[-1]
+    elif any(j.min_count > 1 or j.drop for j in jobs):
         parent = load_counts(ensure_counts(work, f, order - 1, plan.split))
     distances = None
     if any(j.distance in DATA_DISTANCES for j in jobs):
         # The ground distance of emd_succ, from the same prefix's order-1 counts.
         c1 = load_counts(ensure_counts(work, f, 1, plan.split))
         distances = {"emd_succ": successor_emd(order1_matrix(c1.contexts, c1.counts))}
-    built = build_group_files(work, jobs, counts_tsv, parent, distances)
+    built = build_group_files(work, jobs, counts_tsv, parent, distances, predictions)
     cached = None
     rows = []
     for j in jobs:
@@ -477,10 +509,11 @@ def _file_order_worker(args: tuple) -> list[dict]:
             # Group file existed from an earlier run: recompute Python hindsight for the check.
             if cached is None:
                 cached = load_counts(counts_tsv)
-            _, ids = load_groups(path)
-            if j.min_count > 1:  # the file lists only the survivors
+            listed, ids = load_groups(path)
+            if j.min_count > 1 or j.drop:  # the file lists only the contexts it keeps
+                index = {ctx: i for i, ctx in enumerate(cached.contexts)}
                 full = np.full(cached.n_ctx, -1, dtype=np.int64)
-                full[np.flatnonzero(cl.min_count_mask(cached.counts, j.min_count))] = ids
+                full[[index[ctx] for ctx in listed]] = ids
                 ids = full
             h = job_hindsight(cached, parent, j, ids)
             built[path] = (h, None)  # the other memory variants of this file reuse it

@@ -287,3 +287,60 @@ def test_partial_jobs_run_end_to_end(tmp_path):
     # A second run finds the group files in place and re-derives the same losses.
     again = grid._file_order_worker(args)
     assert [r["hindsight_py_bits"] for r in again] == pytest.approx([r["hindsight_py_bits"] for r in rows], abs=1e-6)
+
+
+def parent_plan():
+    plan = partial_plan()
+    plan.groupings = [
+        {"clustering": "agglomerative", "distance": "parent", "bucket_L": 1, "fractions": [0.5, 3.0]},
+        {"clustering": "agglomerative", "distance": "parent", "bucket_L": 1, "fractions": [0.5, 3.0],
+         "drop": True},
+        {"clustering": "agglomerative", "distance": "parent", "bucket_L": 1, "k": 0, "drop": True},
+    ]
+    return plan
+
+
+def test_parent_and_drop_jobs_expand_to_partial_specs(tmp_path):
+    jobs = grid.expand_jobs(parent_plan(), FILES[0], 3, n_ctx=100, n_distinct=20)
+    assert len({j.key() for j in jobs}) == len(jobs)
+    drop = [j for j in jobs if j.drop]
+    assert {j.method for j in drop} == {"group+drop"} and sorted(j.k for j in drop) == [0, 10, 60]
+    for j in drop:
+        assert grid.spec_of(j, tmp_path).endswith("+partial") and "_drop_" in str(grid._group_path(tmp_path, j))
+    plain = [j for j in jobs if j.clustering and not j.drop]
+    assert {j.method for j in plain} == {"group"} and "+partial" not in grid.spec_of(plain[0], tmp_path)
+    bad = partial_plan()
+    bad.groupings = [{"clustering": "agglomerative", "distance": "hindsight", "drop": True}]
+    with pytest.raises(ValueError, match="drop"):
+        grid.expand_jobs(bad, FILES[0], 3, n_ctx=100, n_distinct=20)
+    bad.groupings = [{"clustering": "kmeans", "distance": "parent"}]
+    with pytest.raises(ValueError, match="agglomerative"):
+        grid.expand_jobs(bad, FILES[0], 3, n_ctx=100, n_distinct=20)
+
+
+def test_parent_jobs_run_end_to_end(tmp_path):
+    """The parent cost and the drop rule through the worker; the Python and
+    ctc hindsight losses (with the pruning part for dropped contexts) must agree."""
+    cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+    subprocess.run([cargo, "build", "--release", "--manifest-path", str(ROOT / "ctc" / "Cargo.toml")],
+                   check=True, capture_output=True)
+    noise = np.random.default_rng(4).integers(97, 112, 2000).astype(np.uint8).tobytes()
+    data = tmp_path / "t.bin"
+    data.write_bytes(noise + b"the quick brown fox and the lazy dog. " * 40)
+    f = CorpusFile(corpus="t", name="t", relpath=str(data), kind="text", size=data.stat().st_size)
+    plan = parent_plan()
+    plan_dict = {k: v for k, v in asdict(plan).items() if k != "files"}
+    args = (plan_dict, asdict(f), 3, str(tmp_path / "work"), set())
+    rows = grid._file_order_worker(args)
+    drop = [r for r in rows if r["method"] == "group+drop"]
+    assert len(drop) == 3 and all(r["spec"].endswith("+partial") and r["hindsight_py_bits"] != "" for r in drop)
+    plain = [r for r in rows if r["method"] == "group"]
+    # Dropping only ever removes order-3 memory, and at the same k it saves some here.
+    for r in plain:
+        d = next(x for x in drop if x["k"] == r["k"])
+        assert d["memory_bytes"] < r["memory_bytes"]
+    for d in range(3):
+        assert (tmp_path / "work" / "counts" / f"t_D{d}_s0.5.tsv").is_file()
+    again = grid._file_order_worker(args)
+    assert [r["hindsight_py_bits"] for r in again] == pytest.approx([r["hindsight_py_bits"] for r in rows], abs=1e-6)
+    assert [r["heldout_bpb"] for r in again] == [r["heldout_bpb"] for r in rows]
