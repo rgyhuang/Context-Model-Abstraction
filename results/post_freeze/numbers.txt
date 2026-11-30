@@ -17,7 +17,7 @@ binary: parent minus hindsight cost at the same k (13 sizes): -0.0016 to +0.0000
 binary: with the drop rule, the point with the most tables (fewest merges) is 1.830 at 12.27 MB (no-gain stop, 18,248 tables); the lowest-memory point 1.881 at 11.40 MB (k=0.015625 n_distinct, 56 tables)
 RQ3, no-gain stop with +grow: beats none on 10 of 24 files (asyoulik.txt, book1, geo, kennedy.xls, obj1, paper1, pic, plrabn12.txt, sum, xargs.1); text 2.085 against 2.079, binary 1.850 against 1.872
 for reference, the frozen RQ3 method (agglomerative/adaptive α=0.00390625 L=0 +grow) beats none on 8 of 24 files [m3_d5.csv @ 2de940178142]
-D=5: 700 of 700 rerun rows (baselines and the hindsight grouping) that the frozen grids also have are identical in heldout_bpb and memory_bytes (0 rerun rows have no frozen counterpart) [post_parent_d5.csv @ 06352864a6a0, m3_d5.csv @ 2de940178142, m4_fine_d5.csv @ 70fe5c1cd666]
+post_parent_d5: 700 of 700 rows (baselines and the hindsight grouping) that the earlier grids also have are identical in heldout_bpb and memory_bytes; 725 rows are new [post_parent_d5.csv @ 06352864a6a0, m3_d5.csv @ 2de940178142, m4_fine_d5.csv @ 70fe5c1cd666]
 
 Item 2, D=4: the merge cost against the parent [post_parent_d4.csv @ 06352864a6a0]
 ----------------------------------------------------------------------------------
@@ -35,4 +35,86 @@ binary: parent minus hindsight cost at the same k (13 sizes): -0.0008 to +0.0004
 binary: with the drop rule, the point with the most tables (fewest merges) is 1.850 at 5.81 MB (no-gain stop, 16,024 tables); the lowest-memory point 1.877 at 5.09 MB (k=0.015625 n_distinct, 63 tables)
 RQ3, no-gain stop with +grow: beats none on 3 of 24 files (geo, kennedy.xls, xargs.1); text 2.103 against 2.078, binary 1.870 against 1.881
 for reference, the frozen RQ3 method (agglomerative/adaptive α=0.00390625 L=0 +grow) beats none on 3 of 24 files [m3_d4.csv @ 2de940178142]
-D=4: 700 of 700 rerun rows (baselines and the hindsight grouping) that the frozen grids also have are identical in heldout_bpb and memory_bytes (0 rerun rows have no frozen counterpart) [post_parent_d4.csv @ 06352864a6a0, m3_d4.csv @ 2de940178142, m4_fine_d4.csv @ 70fe5c1cd666]
+post_parent_d4: 700 of 700 rows (baselines and the hindsight grouping) that the earlier grids also have are identical in heldout_bpb and memory_bytes; 725 rows are new [post_parent_d4.csv @ 06352864a6a0, m3_d4.csv @ 2de940178142, m4_fine_d4.csv @ 70fe5c1cd666]
+
+Item 3, D=5: bucket level L = 0, 1, 2 [post_recall_d5.csv @ 69e4354c86d4]
+-------------------------------------------------------------------------
+text: prune-greedy best 2.053 at 13.28 MB; depth:4 2.078 at 11.69
+text: pre-pass alone L=0 2.105 at 14.79 MB (63,265 tables); L=1 2.094 at 15.44 MB (99,486 tables); L=2 2.086 at 16.45 MB (170,914 tables)
+text agglomerative/hindsight L=0: best 2.105 at 14.79 MB (k=1.0 n_distinct, 63,265 tables), gap to pruning there +0.047; at k=0.5 n_distinct 2.110 at 14.12 MB; fewest tables 2.198 at 12.71 MB (k=0.015625 n_distinct, 988 tables)
+text agglomerative/parent L=0 +drop: best 2.081 at 13.18 MB (k=1.0 n_distinct, 17,297 tables), gap to pruning there +0.028; at k=0.5 n_distinct 2.094 at 13.29 MB; fewest tables 2.088 at 12.03 MB (k=0.015625 n_distinct, 197 tables)
+text agglomerative/hindsight L=1: best 2.094 at 15.43 MB (k=3.0 n_distinct, 99,251 tables), gap to pruning there +0.033; at k=0.5 n_distinct 2.099 at 14.03 MB; fewest tables 2.426 at 12.75 MB (k=0.015625 n_distinct, 1,777 tables)
+text agglomerative/parent L=1 +drop: best 2.067 at 13.46 MB (k=32.0 n_distinct, 35,145 tables), gap to pruning there +0.013; at k=0.5 n_distinct 2.075 at 13.02 MB; fewest tables 2.078 at 11.70 MB (k=0.015625 n_distinct, 85 tables)
+text agglomerative/hindsight L=2: best 2.086 at 16.45 MB (k=32.0 n_distinct, 170,914 tables), gap to pruning there +0.021; at k=0.5 n_distinct 2.165 at 13.95 MB; fewest tables 2.430 at 13.48 MB (k=0.015625 n_distinct, 23,578 tables)
+text agglomerative/parent L=2 +drop: best 2.057 at 13.90 MB (k=4.0 n_distinct, 73,529 tables), gap to pruning there +0.002; at k=0.5 n_distinct 2.071 at 12.22 MB; fewest tables 2.079 at 11.82 MB (k=0.015625 n_distinct, 6,675 tables)
+text agglomerative/hindsight: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0000, L=1 +0.0000, L=2 +0.0000 (<= 0: more tables never hurt)
+text agglomerative/parent +drop: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0079, L=1 +0.0005, L=2 +0.0000 (<= 0: more tables never hurt)
+binary: prune-greedy best 1.841 at 11.72 MB; depth:4 1.881 at 11.40
+binary: pre-pass alone L=0 1.879 at 12.24 MB (8,410 tables); L=1 1.833 at 12.63 MB (34,504 tables); L=2 1.869 at 13.36 MB (75,588 tables)
+binary agglomerative/hindsight L=0: best 1.879 at 12.24 MB (k=1.0 n_distinct, 8,410 tables), gap to pruning there +0.038; at k=0.5 n_distinct 1.880 at 12.14 MB; fewest tables 1.909 at 11.86 MB (k=0.015625 n_distinct, 131 tables)
+binary agglomerative/parent L=0 +drop: best 1.870 at 11.47 MB (k=0.0625 n_distinct, 162 tables), outside pruning's range; at k=0.5 n_distinct 1.879 at 12.00 MB; fewest tables 1.877 at 11.42 MB (k=0.015625 n_distinct, 20 tables)
+binary agglomerative/hindsight L=1: best 1.821 at 12.33 MB (k=1.5 n_distinct, 12,615 tables), gap to pruning there -0.021; at k=0.5 n_distinct 1.826 at 12.21 MB; fewest tables 2.078 at 12.07 MB (k=0.015625 n_distinct, 1,412 tables)
+binary agglomerative/parent L=1 +drop: best 1.821 at 11.99 MB (k=2.0 n_distinct, 9,054 tables), gap to pruning there -0.020; at k=0.5 n_distinct 1.860 at 11.50 MB; fewest tables 1.881 at 11.40 MB (k=0.015625 n_distinct, 56 tables)
+binary agglomerative/hindsight L=2: best 1.866 at 13.22 MB (k=8.0 n_distinct, 61,113 tables), gap to pruning there +0.023; at k=0.5 n_distinct 1.949 at 12.83 MB; fewest tables 1.949 at 12.83 MB (k=0.015625 n_distinct, 29,022 tables)
+binary agglomerative/parent L=2 +drop: best 1.863 at 12.39 MB (k=8.0 n_distinct, 32,980 tables), gap to pruning there +0.021; at k=0.5 n_distinct 1.888 at 11.65 MB; fewest tables 1.888 at 11.65 MB (k=0.015625 n_distinct, 12,166 tables)
+binary agglomerative/hindsight: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0000, L=1 +0.0158, L=2 +0.0036 (<= 0: more tables never hurt)
+binary agglomerative/parent +drop: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0073, L=1 +0.0090, L=2 +0.0023 (<= 0: more tables never hurt)
+post_recall_d5: 1000 of 1000 rows (baselines, the pre-pass, the hindsight grouping at L = 0 and 1, the drop variant at L = 1) that the earlier grids also have are identical in heldout_bpb and memory_bytes; 1550 rows are new [post_recall_d5.csv @ 69e4354c86d4, m3_d5.csv @ 2de940178142, m4_fine_d5.csv @ 70fe5c1cd666, post_parent_d5.csv @ 06352864a6a0]
+
+Item 3, D=4: bucket level L = 0, 1, 2 [post_recall_d4.csv @ 69e4354c86d4]
+-------------------------------------------------------------------------
+text: prune-greedy best 2.091 at 7.43 MB; depth:3 2.265 at 4.28
+text: pre-pass alone L=0 2.129 at 6.76 MB (59,926 tables); L=1 2.115 at 7.24 MB (88,410 tables); L=2 2.103 at 7.98 MB (142,789 tables)
+text agglomerative/hindsight L=0: best 2.129 at 6.76 MB (k=1.0 n_distinct, 59,926 tables), gap to pruning there +0.033; at k=0.5 n_distinct 2.142 at 6.15 MB; fewest tables 2.358 at 4.89 MB (k=0.015625 n_distinct, 936 tables)
+text agglomerative/parent L=0 +drop: best 2.122 at 5.52 MB (k=1.0 n_distinct, 24,971 tables), gap to pruning there +0.009; at k=0.5 n_distinct 2.137 at 5.55 MB; fewest tables 2.232 at 4.47 MB (k=0.015625 n_distinct, 270 tables)
+text agglomerative/hindsight L=1: best 2.115 at 7.24 MB (k=3.0 n_distinct, 88,401 tables), gap to pruning there +0.022; at k=0.5 n_distinct 2.142 at 6.06 MB; fewest tables 2.708 at 4.92 MB (k=0.015625 n_distinct, 1,695 tables)
+text agglomerative/parent L=1 +drop: best 2.109 at 5.72 MB (k=32.0 n_distinct, 39,771 tables), gap to pruning there +0.001; at k=0.5 n_distinct 2.129 at 5.41 MB; fewest tables 2.262 at 4.29 MB (k=0.015625 n_distinct, 103 tables)
+text agglomerative/hindsight L=2: best 2.103 at 7.98 MB (k=32.0 n_distinct, 142,789 tables), outside pruning's range; at k=0.5 n_distinct 2.248 at 5.97 MB; fewest tables 2.629 at 5.58 MB (k=0.015625 n_distinct, 23,579 tables)
+text agglomerative/parent L=2 +drop: best 2.099 at 6.04 MB (k=32.0 n_distinct, 69,808 tables), gap to pruning there -0.001; at k=0.5 n_distinct 2.182 at 4.79 MB; fewest tables 2.265 at 4.40 MB (k=0.015625 n_distinct, 6,401 tables)
+text agglomerative/hindsight: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0000, L=1 +0.0000, L=2 +0.0000 (<= 0: more tables never hurt)
+text agglomerative/parent +drop: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0000, L=1 +0.0000, L=2 +0.0000 (<= 0: more tables never hurt)
+binary: prune-greedy best 1.853 at 5.76 MB; depth:3 1.877 at 5.09
+binary: pre-pass alone L=0 1.897 at 5.89 MB (11,720 tables); L=1 1.851 at 6.23 MB (35,862 tables); L=2 1.880 at 6.91 MB (73,079 tables)
+binary agglomerative/hindsight L=0: best 1.897 at 5.89 MB (k=1.0 n_distinct, 11,720 tables), gap to pruning there +0.043; at k=0.5 n_distinct 1.899 at 5.77 MB; fewest tables 1.932 at 5.47 MB (k=0.015625 n_distinct, 182 tables)
+binary agglomerative/parent L=0 +drop: best 1.870 at 5.16 MB (k=0.015625 n_distinct, 66 tables), outside pruning's range; at k=0.5 n_distinct 1.901 at 5.64 MB; fewest tables 1.870 at 5.16 MB (k=0.015625 n_distinct, 66 tables)
+binary agglomerative/hindsight L=1: best 1.840 at 5.91 MB (k=1.0 n_distinct, 11,720 tables), gap to pruning there -0.013; at k=0.5 n_distinct 1.844 at 5.81 MB; fewest tables 2.182 at 5.64 MB (k=0.015625 n_distinct, 1,412 tables)
+binary agglomerative/parent L=1 +drop: best 1.847 at 5.79 MB (k=32.0 n_distinct, 16,075 tables), gap to pruning there -0.006; at k=0.5 n_distinct 1.867 at 5.30 MB; fewest tables 1.877 at 5.09 MB (k=0.015625 n_distinct, 63 tables)
+binary agglomerative/hindsight L=2: best 1.880 at 6.83 MB (k=6.0 n_distinct, 64,451 tables), gap to pruning there +0.018; at k=0.5 n_distinct 1.955 at 6.37 MB; fewest tables 1.955 at 6.37 MB (k=0.015625 n_distinct, 29,022 tables)
+binary agglomerative/parent L=2 +drop: best 1.875 at 5.51 MB (k=3.0 n_distinct, 17,948 tables), gap to pruning there +0.021; at k=0.5 n_distinct 1.885 at 5.34 MB; fewest tables 1.885 at 5.34 MB (k=0.015625 n_distinct, 11,919 tables)
+binary agglomerative/hindsight: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0000, L=1 +0.0163, L=2 +0.0012 (<= 0: more tables never hurt)
+binary agglomerative/parent +drop: largest rise in bpb from one size to the next larger number of tables: L=0 +0.0326, L=1 +0.0007, L=2 +0.0015 (<= 0: more tables never hurt)
+post_recall_d4: 1000 of 1000 rows (baselines, the pre-pass, the hindsight grouping at L = 0 and 1, the drop variant at L = 1) that the earlier grids also have are identical in heldout_bpb and memory_bytes; 1550 rows are new [post_recall_d4.csv @ 69e4354c86d4, m3_d4.csv @ 2de940178142, m4_fine_d4.csv @ 70fe5c1cd666, post_parent_d4.csv @ 06352864a6a0]
+
+Item 4, D=5: where the memory goes [post_parent_d5.csv @ 06352864a6a0]
+----------------------------------------------------------------------
+text unbounded model (none): 24.85 MB = below D 11.69 (47%) + keys 5.76 (23%) + tables 7.39 (30%); 473,049 order-D tables; bpb 2.079
+text frozen full model (none-frozen): 20.79 MB = below D 11.69 (56%) + keys 3.78 (18%) + tables 5.31 (26%); 473,049 order-D tables; bpb 2.084
+text depth limit D−1: 11.69 MB = below D 11.69 (100%) + keys 0.00 (0%) + tables 0.00 (0%); 0 order-D tables; bpb 2.078
+text pruning, best point: 13.28 MB = below D 11.69 (88%) + keys 0.47 (4%) + tables 1.11 (8%); 59,132 order-D tables; bpb 2.053
+text grouping, k = n_distinct/2: 14.03 MB = below D 11.69 (83%) + keys 1.17 (8%) + tables 1.17 (8%); 31,636 order-D tables; bpb 2.099
+text grouping, best point: 15.43 MB = below D 11.69 (76%) + keys 1.28 (8%) + tables 2.46 (16%); 99,251 order-D tables; bpb 2.094
+text against the parent + drop, best point: 13.46 MB = below D 11.69 (87%) + keys 1.02 (8%) + tables 0.75 (6%); 35,040 order-D tables; bpb 2.067
+binary unbounded model (none): 19.82 MB = below D 11.40 (57%) + keys 3.97 (20%) + tables 4.45 (22%); 272,647 order-D tables; bpb 1.872
+binary frozen full model (none-frozen): 16.10 MB = below D 11.40 (71%) + keys 2.18 (14%) + tables 2.53 (16%); 272,647 order-D tables; bpb 1.856
+binary depth limit D−1: 11.40 MB = below D 11.40 (100%) + keys 0.00 (0%) + tables 0.00 (0%); 0 order-D tables; bpb 1.881
+binary pruning, best point: 11.72 MB = below D 11.40 (97%) + keys 0.14 (1%) + tables 0.18 (2%); 17,040 order-D tables; bpb 1.841
+binary grouping, k = n_distinct/2: 12.21 MB = below D 11.40 (93%) + keys 0.60 (5%) + tables 0.21 (2%); 4,233 order-D tables; bpb 1.826
+binary grouping, best point: 12.33 MB = below D 11.40 (92%) + keys 0.65 (5%) + tables 0.29 (2%); 12,615 order-D tables; bpb 1.821
+binary against the parent + drop, best point: 11.99 MB = below D 11.40 (95%) + keys 0.46 (4%) + tables 0.14 (1%); 9,054 order-D tables; bpb 1.821
+
+Item 4, D=4: where the memory goes [post_parent_d4.csv @ 06352864a6a0]
+----------------------------------------------------------------------
+text unbounded model (none): 11.69 MB = below D 4.28 (37%) + keys 3.02 (26%) + tables 4.39 (38%); 262,064 order-D tables; bpb 2.078
+text frozen full model (none-frozen): 9.78 MB = below D 4.28 (44%) + keys 2.10 (21%) + tables 3.40 (35%); 262,064 order-D tables; bpb 2.097
+text depth limit D−1: 4.28 MB = below D 4.28 (100%) + keys 0.00 (0%) + tables 0.00 (0%); 0 order-D tables; bpb 2.265
+text pruning, best point: 7.43 MB = below D 4.28 (58%) + keys 1.05 (14%) + tables 2.09 (28%); 131,032 order-D tables; bpb 2.091
+text grouping, k = n_distinct/2: 6.06 MB = below D 4.28 (71%) + keys 0.64 (11%) + tables 1.14 (19%); 29,962 order-D tables; bpb 2.142
+text grouping, best point: 7.24 MB = below D 4.28 (59%) + keys 0.70 (10%) + tables 2.26 (31%); 88,401 order-D tables; bpb 2.115
+text against the parent + drop, best point: 5.72 MB = below D 4.28 (75%) + keys 0.53 (9%) + tables 0.91 (16%); 39,772 order-D tables; bpb 2.109
+binary unbounded model (none): 11.40 MB = below D 5.09 (45%) + keys 2.88 (25%) + tables 3.43 (30%); 204,680 order-D tables; bpb 1.881
+binary frozen full model (none-frozen): 8.77 MB = below D 5.09 (58%) + keys 1.64 (19%) + tables 2.04 (23%); 204,680 order-D tables; bpb 1.867
+binary depth limit D−1: 5.09 MB = below D 5.09 (100%) + keys 0.00 (0%) + tables 0.00 (0%); 0 order-D tables; bpb 1.877
+binary pruning, best point: 5.76 MB = below D 5.09 (88%) + keys 0.20 (4%) + tables 0.47 (8%); 25,585 order-D tables; bpb 1.853
+binary grouping, k = n_distinct/2: 5.81 MB = below D 5.09 (88%) + keys 0.47 (8%) + tables 0.25 (4%); 5,860 order-D tables; bpb 1.844
+binary grouping, best point: 5.91 MB = below D 5.09 (86%) + keys 0.49 (8%) + tables 0.32 (5%); 11,720 order-D tables; bpb 1.840
+binary against the parent + drop, best point: 5.80 MB = below D 5.09 (88%) + keys 0.44 (8%) + tables 0.27 (5%); 15,927 order-D tables; bpb 1.848

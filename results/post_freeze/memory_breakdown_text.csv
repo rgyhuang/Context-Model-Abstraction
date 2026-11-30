@@ -1,0 +1,29 @@
+order,kind,method,series,point,n_groups,heldout_bpb,memory_bytes,memory_lower_bytes,memory_top_ctx_bytes,memory_top_table_bytes
+5,text,unbounded model (none),none,,473049,2.07925551728807,24.847652,11.692552,5.761568,7.393532
+5,text,frozen full model (none-frozen),none-frozen,,473049,2.0843358651127066,20.789672,11.692552,3.784392,5.312728
+5,text,depth limit D−1,depth,4,0,2.078418595594897,11.692552,11.692552,0.0,0.0
+5,text,"pruning, best point",prune-greedy,0.125,59132,2.052798046231445,13.279336,11.692552,0.473056,1.113728
+5,text,"grouping, k = n_distinct/2",agglomerative/hindsight L=1,0.5,31636,2.0986880417357288,14.031984,11.692552,1.1728,1.166632
+5,text,"grouping, best point",agglomerative/hindsight L=1,3.0,99251,2.0935715424452463,15.434445,11.692552,1.278073,2.46382
+5,text,"against the parent + drop, best point",agglomerative/parent L=1 +drop,3.0,35040,2.066583712440311,13.461195,11.692552,1.019799,0.748844
+5,binary,unbounded model (none),none,,272647,1.8721836879166631,19.818092,11.395088,3.971632,4.451372
+5,binary,frozen full model (none-frozen),none-frozen,,272647,1.8563226055897828,16.102248,11.395088,2.181176,2.525984
+5,binary,depth limit D−1,depth,4,0,1.8812051604372528,11.395088,11.395088,0.0,0.0
+5,binary,"pruning, best point",prune-greedy,0.0625,17040,1.8405323493946308,11.71516,11.395088,0.13632,0.183752
+5,binary,"grouping, k = n_distinct/2",agglomerative/hindsight L=1,0.5,4233,1.8256966648414517,12.205598,11.395088,0.601754,0.208756
+5,binary,"grouping, best point",agglomerative/hindsight L=1,1.5,12615,1.8208524944974103,12.334646,11.395088,0.64863,0.290928
+5,binary,"against the parent + drop, best point",agglomerative/parent L=1 +drop,2.0,9054,1.8205258243252325,11.989248,11.395088,0.457396,0.136764
+4,text,unbounded model (none),none,,262064,2.078418595594897,11.692552,4.282692,3.019368,4.390492
+4,text,frozen full model (none-frozen),none-frozen,,262064,2.096837344417458,9.780784,4.282692,2.096512,3.40158
+4,text,depth limit D−1,depth,3,0,2.2649431430568607,4.282692,4.282692,0.0,0.0
+4,text,"pruning, best point",prune-greedy,0.5,131032,2.0914881880984,7.425196,4.282692,1.048256,2.094248
+4,text,"grouping, k = n_distinct/2",agglomerative/hindsight L=1,0.5,29962,2.142274702067629,6.063456,4.282692,0.639424,1.14134
+4,text,"grouping, best point",agglomerative/hindsight L=1,3.0,88401,2.1147906082813335,7.24125,4.282692,0.69729,2.261268
+4,text,"against the parent + drop, best point",agglomerative/parent L=1 +drop,3.0,39772,2.1086838584012697,5.722825,4.282692,0.533949,0.906184
+4,binary,unbounded model (none),none,,204680,1.8812051604372528,11.395088,5.0904,2.879248,3.42544
+4,binary,frozen full model (none-frozen),none-frozen,,204680,1.8671880345811223,8.771388,5.0904,1.63744,2.043548
+4,binary,depth limit D−1,depth,3,0,1.8773414794561052,5.0904,5.0904,0.0,0.0
+4,binary,"pruning, best point",prune-greedy,0.125,25585,1.8532830657247044,5.762016,5.0904,0.20468,0.466936
+4,binary,"grouping, k = n_distinct/2",agglomerative/hindsight L=1,0.5,5860,1.8436942339034303,5.811498,5.0904,0.467274,0.253824
+4,binary,"grouping, best point",agglomerative/hindsight L=1,1.0,11720,1.8402590335534368,5.907595,5.0904,0.492859,0.324336
+4,binary,"against the parent + drop, best point",agglomerative/parent L=1 +drop,3.0,15927,1.848071367015409,5.80438,5.0904,0.443964,0.270016
