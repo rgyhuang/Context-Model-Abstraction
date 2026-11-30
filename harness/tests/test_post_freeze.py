@@ -19,12 +19,14 @@ def test_gap_to_interpolates_in_memory_and_is_nan_outside_pruning():
 
 
 @pytest.mark.skipif(not all((RESULTS / f"{n}.csv").is_file() for n in
-                            ("post_parent_d5", "post_parent_d4", "m3_d5", "m3_d4", "m4_fine_d5", "m4_fine_d4")),
+                            ("post_parent_d5", "post_parent_d4", "post_recall_d5", "post_recall_d4",
+                             "m3_d5", "m3_d4", "m4_fine_d5", "m4_fine_d4")),
                     reason="results CSVs absent")
 def test_full_run_writes_the_figure_and_numbers(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["post_freeze", "--out", str(tmp_path)])
     assert PF.main() == 0
     text = (tmp_path / "numbers.txt").read_text()
-    assert (tmp_path / "parent_text.png").is_file() and (tmp_path / "parent_text.csv").is_file()
-    assert text.count("are identical in heldout_bpb") == 2
+    for fig in ("parent_text", "recall_text", "memory_breakdown_text"):
+        assert (tmp_path / f"{fig}.png").is_file() and (tmp_path / f"{fig}.csv").is_file()
+    assert text.count("are identical in heldout_bpb") == 4
     assert "no-gain stop" in text

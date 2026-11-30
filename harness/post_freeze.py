@@ -11,6 +11,17 @@ Item 2, the merge cost measured against the parent: `post_parent_d5.csv` and
 `post_parent_d4.csv`. Grouping by that cost, with and without the drop rule,
 against the headline grouping (agglomerative, hindsight cost, L = 1) and
 pruning, all from one commit.
+
+Item 3, the recall sweep: `post_recall_d5.csv` and `post_recall_d4.csv`. The
+headline grouping and the item-2 drop variant at bucket levels L = 0, 1, 2,
+with the pre-pass at each level.
+
+Item 4, where the memory goes: orders below D, order-D context keys and
+order-D count tables, for each method's reported point (from the item-2 grids,
+which hold every method in one commit).
+
+Every rerun row that an earlier grid also has must be identical to it
+(`reproduction`).
 """
 
 from __future__ import annotations
@@ -22,8 +33,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from harness import plot as P
 from harness import slides as S
-from harness.slides import AQUA, AXIS, BLUE, ORANGE, VIOLET, plt
+from harness.slides import AQUA, AXIS, BLUE, INK, INK2, MUTED, ORANGE, SURFACE, VIOLET, plt
 
 HINDSIGHT = "agglomerative/hindsight L=1"
 PARENT = "agglomerative/parent L=1"
@@ -47,22 +59,20 @@ def _fmt_point(r) -> str:
     return f"{r.heldout_bpb:.3f} at {r.mem_mb:.2f} MB ({k}, {int(r.n_groups):,} tables)"
 
 
-def reproduction(order: int) -> str:
-    """Do the rerun baseline and hindsight rows equal the frozen grids' rows?"""
-    new = S.raw(f"post_parent_d{order}")
-    old = pd.concat([S.raw(f"m3_d{order}"), S.raw(f"m4_fine_d{order}")])
+def reproduction(new_name: str, old_names: list[str], what: str) -> str:
+    """Are the rows of ``new_name`` that the older grids also have identical to them?"""
+    new = S.raw(new_name)
+    old = pd.concat([S.raw(n) for n in old_names])
     key = ["file", "method", "distance", "clustering", "bucket_L", "k"]
     for df in (new, old):
         for c in ("distance", "clustering"):
             df[c] = df[c].astype(object).fillna("")
     old = old.drop_duplicates(key)
-    pick = new["clustering"].eq("") | new["distance"].eq("hindsight")
-    m = new[pick].merge(old[key + ["heldout_bpb", "memory_bytes"]], on=key, suffixes=("", "_old"))
+    m = new.merge(old[key + ["heldout_bpb", "memory_bytes"]], on=key, suffixes=("", "_old"))
     same = (m["heldout_bpb"] == m["heldout_bpb_old"]) & (m["memory_bytes"] == m["memory_bytes_old"])
-    return (f"D={order}: {int(same.sum())} of {len(m)} rerun rows (baselines and the hindsight grouping) that "
-            f"the frozen grids also have are identical in heldout_bpb and memory_bytes "
-            f"({int(pick.sum()) - len(m)} rerun rows have no frozen counterpart) "
-            f"{S.src(f'post_parent_d{order}', f'm3_d{order}', f'm4_fine_d{order}')}")
+    return (f"{new_name}: {int(same.sum())} of {len(m)} rows ({what}) that the earlier grids also have are "
+            f"identical in heldout_bpb and memory_bytes; {len(new) - len(m)} rows are new "
+            f"{S.src(new_name, *old_names)}")
 
 
 def parent_numbers(N: S.Numbers) -> None:
@@ -116,7 +126,7 @@ def parent_numbers(N: S.Numbers) -> None:
         og = old[old["series"] == S.NO_GAIN].set_index("file")["heldout_bpb"]
         N.add(f"for reference, the frozen RQ3 method ({S.NO_GAIN}) beats none on {int((og < on).sum())} of {len(on)} "
               f"files {S.src(f'm3_d{order}')}")
-        N.add(reproduction(order))
+        N.add(reproduction(name, [f"m3_d{order}", f"m4_fine_d{order}"], "baselines and the hindsight grouping"))
 
 
 def fig_parent(out: Path, N: S.Numbers) -> None:
@@ -154,6 +164,168 @@ def fig_parent(out: Path, N: S.Numbers) -> None:
     S.save(fig, out, "parent_text", pd.concat(rows)[cols])
 
 
+# ---------- item 3: recall ----------
+
+RECALL_BLUES = ("#86b6ef", BLUE, "#174e94")  # light to dark: L = 0, 1, 2
+
+
+def recall_numbers(N: S.Numbers) -> None:
+    for order in (5, 4):
+        name = f"post_recall_d{order}"
+        s = S.summary(name)
+        N.section(f"Item 3, D={order}: bucket level L = 0, 1, 2 {S.src(name)}")
+        for kind in ("text", "binary"):
+            prune = S.line(s, kind, "prune-greedy")
+            pb, depth = S.best(s, kind, "prune-greedy"), S.point(s, kind, "depth", str(order - 1))
+            N.add(f"{kind}: prune-greedy best {pb.heldout_bpb:.3f} at {pb.mem_mb:.2f} MB; depth:{order - 1} "
+                  f"{depth.heldout_bpb:.3f} at {depth.mem_mb:.2f}")
+            pre = s[(s["kind"] == kind) & (s["series"] == "lossless")].sort_values("bucket_L")
+            N.add(f"{kind}: pre-pass alone " + "; ".join(
+                f"L={int(r.bucket_L)} {r.heldout_bpb:.3f} at {r.mem_mb:.2f} MB ({int(r.n_groups):,} tables)"
+                for r in pre.itertuples()))
+            for L in (0, 1, 2):
+                for series in (f"agglomerative/hindsight L={L}", f"agglomerative/parent L={L} +drop"):
+                    t = S.line(s, kind, series).copy()
+                    t["gap"] = gap_to(prune, t)
+                    b = t.loc[t["heldout_bpb"].idxmin()]
+                    floor = t.loc[t["n_groups"].idxmin()]
+                    N.add(f"{kind} {series}: best {_fmt_point(b)}"
+                          + (f", gap to pruning there {b.gap:+.3f}" if not np.isnan(b.gap) else ", outside pruning's range")
+                          + (f"; at k=0.5 n_distinct {S.point(s, kind, series, '0.5').heldout_bpb:.3f} at "
+                             f"{S.point(s, kind, series, '0.5').mem_mb:.2f} MB")
+                          + f"; fewest tables {_fmt_point(floor)}")
+            for series in ("agglomerative/hindsight", "agglomerative/parent"):
+                curves = {L: S.line(s, kind, f"{series} L={L}" + (" +drop" if "parent" in series else ""))
+                          .sort_values("n_groups") for L in (0, 1, 2)}
+                rises = {L: float(np.diff(c["heldout_bpb"]).max()) for L, c in curves.items()}
+                N.add(f"{kind} {series}{' +drop' if 'parent' in series else ''}: largest rise in bpb from one size to "
+                      f"the next larger number of tables: " + ", ".join(f"L={L} {v:+.4f}" for L, v in rises.items())
+                      + " (<= 0: more tables never hurt)")
+        N.add(reproduction(name, [f"m3_d{order}", f"m4_fine_d{order}", f"post_parent_d{order}"],
+                           "baselines, the pre-pass, the hindsight grouping at L = 0 and 1, the drop variant at L = 1"))
+
+
+def fig_recall(out: Path, N: S.Numbers) -> None:
+    """Text, both orders: the headline grouping at L = 0, 1, 2 against pruning."""
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.8))
+    rows = []
+    for ax, order, ylim, xlim in ((axes[0], 5, (2.035, 2.20), (11.3, 18.2)),
+                                  (axes[1], 4, (2.06, 2.33), (3.0, 9.4))):
+        s = S.summary(f"post_recall_d{order}")
+        none, depth = S.point(s, "text", "none"), S.point(s, "text", "depth", str(order - 1))
+        ax.axhline(none["heldout_bpb"], color=AXIS, lw=1.2, zorder=1)
+        S.label(ax, xlim[1], none["heldout_bpb"], f"unbounded model, {none['mem_mb']:.1f} MB", dx=-4,
+                dy=-9, ha="right")
+        for L, color in zip((0, 1, 2), RECALL_BLUES):
+            t = S.line(s, "text", f"agglomerative/hindsight L={L}").sort_values("n_groups")
+            label = {0: "no buckets (L = 0)", 1: "same last byte (L = 1, the headline)",
+                     2: "same last two bytes (L = 2)"}[L]
+            S.curve(ax, t, color, "grouping, " + label, marker="o")
+            rows.append(t.assign(order=order))
+        t = S.line(s, "text", "agglomerative/parent L=2 +drop").sort_values("n_groups")
+        S.curve(ax, t, AQUA, "against the parent, may fall back to it, L = 2", marker="D")
+        rows.append(t.assign(order=order))
+        prune = S.line(s, "text", "prune-greedy")
+        S.curve(ax, prune, ORANGE, "pruning (greedy, by bits lost)", marker="^")
+        rows.append(prune.assign(order=order))
+        if order == 5:
+            S.ref(ax, depth["mem_mb"], depth["heldout_bpb"], f"depth limit {order - 1}", dx=9, dy=9)
+        else:
+            S.ref(ax, depth["mem_mb"], depth["heldout_bpb"], f"depth limit {order - 1}", dx=-9, ha="right")
+        rows.append(depth.to_frame().T.assign(order=order))
+        ax.set_xlim(*xlim)
+        ax.set_ylim(*ylim)
+        ax.set_title(f"D = {order}" + ("  (primary)" if order == 5 else "  (secondary)"))
+        ax.set_xlabel("modeled memory, 18 text files (MB)")
+    axes[0].set_ylabel("held-out bits per byte")
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    cols = ["order", "series", "point", "n_groups", "mem_mb", "heldout_bpb"]
+    S.save(fig, out, "recall_text", pd.concat(rows)[cols])
+
+
+# ---------- item 4: where the memory goes ----------
+
+PARTS = (("memory_lower_bytes", "orders below D (the same for every method)", AXIS, INK),
+         ("memory_top_ctx_bytes", "order-D context keys", MUTED, INK),
+         ("memory_top_table_bytes", "order-D count tables", INK2, SURFACE))
+
+
+def breakdown(order: int, kind: str) -> pd.DataFrame:
+    """Memory by part for each method's reported point, summed over the kind's files."""
+    name = f"post_parent_d{order}"
+    s = S.summary(name)
+    df = P.prepare(S.raw(name))
+    df = df[df["kind"] == kind]
+    picks = [("unbounded model (none)", "none", None),
+             ("frozen full model (none-frozen)", "none-frozen", None),
+             ("depth limit D−1", "depth", str(order - 1)),
+             ("pruning, best point", "prune-greedy", S.best(s, kind, "prune-greedy").point),
+             ("grouping, k = n_distinct/2", HINDSIGHT, "0.5"),
+             ("grouping, best point", HINDSIGHT, S.best(s, kind, HINDSIGHT).point),
+             ("against the parent + drop, best point", DROP, S.best(s, kind, DROP).point)]
+    out = []
+    for label, series, point in picks:
+        r = df[df["series"] == series]
+        if point is not None:
+            r = r[r["point"] == point]
+        if r["file"].nunique() != len(r):
+            raise ValueError(f"{label}: {len(r)} rows for {r['file'].nunique()} files")
+        sums = r[["memory_bytes", *(c for c, *_ in PARTS)]].sum()
+        if sums["memory_bytes"] != sum(sums[c] for c, *_ in PARTS):
+            raise ValueError(f"{label}: the parts do not add up to memory_bytes")
+        bits, sbytes = r["suffix_bits"].sum(), (r["n_bytes"] - np.floor(r["n_bytes"] * 0.5)).sum()
+        out.append({"order": order, "kind": kind, "method": label, "series": series, "point": point,
+                    "n_groups": int(r["n_groups"].sum()), "heldout_bpb": bits / sbytes,
+                    **{c: sums[c] / S.MB for c in ("memory_bytes", *(c for c, *_ in PARTS))}})
+    return pd.DataFrame(out)
+
+
+def breakdown_numbers(N: S.Numbers) -> pd.DataFrame:
+    tables = []
+    for order in (5, 4):
+        N.section(f"Item 4, D={order}: where the memory goes {S.src(f'post_parent_d{order}')}")
+        for kind in ("text", "binary"):
+            t = breakdown(order, kind)
+            tables.append(t)
+            for r in t.itertuples():
+                N.add(f"{kind} {r.method}: {r.memory_bytes:.2f} MB = below D {r.memory_lower_bytes:.2f} "
+                      f"({100 * r.memory_lower_bytes / r.memory_bytes:.0f}%) + keys {r.memory_top_ctx_bytes:.2f} "
+                      f"({100 * r.memory_top_ctx_bytes / r.memory_bytes:.0f}%) + tables {r.memory_top_table_bytes:.2f} "
+                      f"({100 * r.memory_top_table_bytes / r.memory_bytes:.0f}%); {r.n_groups:,} order-D tables; "
+                      f"bpb {r.heldout_bpb:.3f}")
+    return pd.concat(tables)
+
+
+def fig_breakdown(out: Path, table: pd.DataFrame) -> None:
+    """Text, both orders: stacked bars of each method's memory by part."""
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.4), sharey=True)
+    for ax, order in zip(axes, (5, 4)):
+        t = table[(table["order"] == order) & (table["kind"] == "text")].iloc[::-1]
+        y = np.arange(len(t))
+        left = np.zeros(len(t))
+        for col, name, color, ink in PARTS:
+            v = t[col].to_numpy()
+            ax.barh(y, v, left=left, height=0.62, color=color, edgecolor=SURFACE, linewidth=2, label=name, zorder=3)
+            for yy, lft, val in zip(y, left, v):
+                if val > 1.6:
+                    ax.text(lft + val / 2, yy, f"{val:.1f}", ha="center", va="center", color=ink, fontsize=11)
+            left += v
+        for yy, tot, bpb in zip(y, t["memory_bytes"], t["heldout_bpb"]):
+            ax.text(tot, yy, f"  {tot:.1f} MB · {bpb:.3f} bpb", ha="left", va="center", color=INK2, fontsize=11)
+        ax.set_yticks(y)
+        ax.set_yticklabels(t["method"], color=INK)
+        ax.set_xlim(0, t["memory_bytes"].max() * 1.45)
+        ax.grid(axis="y", visible=False)
+        ax.set_title(f"D = {order}" + ("  (primary)" if order == 5 else "  (secondary)"))
+        ax.set_xlabel("modeled memory, 18 text files (MB)")
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    S.save(fig, out, "memory_breakdown_text", table)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=S.RESULTS / "post_freeze")
@@ -163,6 +335,9 @@ def main() -> int:
     N = S.Numbers()
     parent_numbers(N)
     fig_parent(args.out, N)
+    recall_numbers(N)
+    fig_recall(args.out, N)
+    fig_breakdown(args.out, breakdown_numbers(N))
     text = N.render().replace("Numbers quoted in docs/presentation-outline.md, written by harness.slides.",
                               "Post-freeze numbers (2026-11-30 on), written by harness.post_freeze.")
     (args.out / "numbers.txt").write_text(text)
