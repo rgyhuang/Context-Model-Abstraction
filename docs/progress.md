@@ -65,6 +65,34 @@ On Roy's request. No code, config or results file changed. Both suites pass at `
 
 Cut-off as proposed: if (1) has no figures by Sun Dec 6 it is dropped and the write-up starts. This adds a research question and lifts the freeze a second time. The frozen record stays commit `4f8caba`, and "How post-freeze results are kept" below applies: new files only, cited in a dated section. The protocol and the predictions are committed before any abstraction comparison is run ("Pre-registered 2026-12-05").
 
+## Pre-registered 2026-12-05: the game-side check of RQ3
+
+Written and committed before any result with both players abstracted, or any sampled-chance result, was looked at. Code: `harness/leduc.py`, `harness/game_rq3.py`.
+
+**Already seen while building and testing the solver.** Convergence of the unabstracted game at 3, 6, 8 and 13 ranks. The first player's best-representable exploitability for Waugh et al.'s four abstractions at 3 ranks, which reproduces their Table 1 (55.2, 69.0, 126.3, 219.3 mb/h), and the second player's. The k-means rank partitions at 6, 8 and 13 ranks. Solver timing. The tests also run solves with both players abstracted, at 20 to 60 iterations; I did not look at their values.
+
+**Protocol.**
+
+- **Game.** Limit Leduc hold'em with 3 ranks (the standard game, and Waugh et al.'s) and with 8. Eight was chosen from the partitions and the timing alone: its k-means partitions at k = 8, 4, 2, 1 form a refinement chain, which 6 and 13 ranks do not give.
+- **Abstractions.** FULL (the null abstraction after the lossless merge of suits) and Waugh et al.'s pair/no-pair family over a partition of the private ranks. At 3 ranks their four: J.Q.K, JQ.K, J.QK, JQK. At 8 ranks the partition for each k = 8..1 from `harness.clustering` unchanged: the lossless pre-pass, then k-means with `emd_byte` (seed 0), on each card's histogram of round-2 hand strength.
+- **Three measurements,** all in the full game by exact best response, in mb/h (1 chip = 500), mean of the two seats:
+  1. *Best representable:* one player abstracted, the opponent not, true chance. The counterpart of `hindsight_loss_bits`.
+  2. *Abstract equilibrium:* both players in the same abstraction, true chance.
+  3. *Sampled chance:* both players in the same abstraction, and the solver sees chance through T sampled deals (it solves the empirical game). The counterpart of `heldout_bpb`, with T the amount of data.
+- **Settings.** T ∈ {10, 30, 100, 300, 1,000, 3,000, 10,000, 30,000, 100,000}; seeds 0–19, the same deals for every abstraction at a seed; CFR+ for 2,000 iterations on sampled games and 8,000 under true chance. Convergence check: the T = 1,000 solves rerun with 4,000 iterations. Report the mean over seeds with the min–max range, and keep every row.
+
+**Predictions.**
+
+- **P1 (a theorem, so a check of the code).** Best-representable exploitability never rises when the abstraction is refined (Waugh et al., Theorem 3), and is 0 for FULL.
+- **P2 (the pathology).** Under true chance the abstract equilibrium is not monotone in refinement: at 3 ranks at least one refinement pair has the finer abstraction more exploitable, as in Waugh et al.'s Table 1 (JQ.K-JQ.K 272.2 against J.Q.K-J.Q.K 359.9). Their numbers come from CPLEX and ours from CFR+, and these abstract games have many equilibria, so the values need not match. No prediction at 8 ranks.
+- **P3 (estimation).** At T = 10 the best abstraction is coarser than FULL at both sizes, and even the coarsest beats FULL there. The number of information sets of the best abstraction does not fall as T grows.
+- **P4 (which effect fades).** FULL minus the best coarser abstraction shrinks as T grows and changes sign, within the grid at 3 ranks; I am unsure whether 100,000 deals is enough at 8. Each abstraction at T = 100,000 is near its true-chance value. Any non-monotone pair of P2 is still non-monotone at T = 100,000: more data removes the estimation effect and leaves the pathology.
+- **P5 (ranking).** Best-representable exploitability ranks the abstractions as the realised exploitability does under true chance and at large T (positive rank correlation), and the opposite way at T = 10.
+
+**What would count against the reading in `results.md`:** FULL the best at every T, or a coarse-over-fine advantage that does not shrink with T.
+
+**What this cannot show.** Nothing about RQ1 or RQ2. It is one small game, and in a one-card game the ranks are ordered, so it says nothing about which distance to cluster with. Solving the sampled game is one model of a finite budget; a fixed number of MCCFR iterations is another and is not run.
+
 ## Resolved 2026-11-30
 
 **Anything after the freeze (open question 3) → yes, four follow-ups before the Dec 10 write-up** (Roy, "yes" to the list proposed this session). In order:
