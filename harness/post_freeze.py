@@ -22,6 +22,12 @@ which hold every method in one commit).
 
 Every rerun row that an earlier grid also has must be identical to it
 (`reproduction`).
+
+Paired per-file tests (added 2026-12-05 for the write-up): the same
+equal-memory comparison with pruning, one file at a time, with a sign test
+and a Wilcoxon signed-rank test over the files. The aggregates above are
+total bits over total bytes, so three large files carry half the weight;
+this shows whether a conclusion depends on that.
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from harness import plot as P
 from harness import slides as S
@@ -326,6 +333,62 @@ def fig_breakdown(out: Path, table: pd.DataFrame) -> None:
     S.save(fig, out, "memory_breakdown_text", table)
 
 
+def paired_gaps(files: pd.DataFrame, series: str, point: str, baseline: str = "prune-greedy") -> pd.DataFrame:
+    """Per file: this point's bpb minus the baseline's at the same modeled memory.
+
+    The baseline's curve is linear in memory between its points and flat
+    beyond its ends; ``outside`` marks the files where that happens.
+    """
+    rows = []
+    for name, f in files.groupby("file", sort=True):
+        g = f[(f["series"] == series) & (f["point"] == point)]
+        b = f[f["series"] == baseline].sort_values("memory_bytes")
+        if len(g) != 1 or b.empty:
+            raise ValueError(f"{series!r} at {point!r} on {name}: {len(g)} rows, {len(b)} baseline points")
+        mem, bpb = float(g["memory_bytes"].iloc[0]), float(g["heldout_bpb"].iloc[0])
+        at = float(np.interp(mem, b["memory_bytes"], b["heldout_bpb"]))
+        rows.append({"file": name, "kind": g["kind"].iloc[0], "gap": bpb - at,
+                     "outside": not b["memory_bytes"].min() <= mem <= b["memory_bytes"].max()})
+    return pd.DataFrame(rows)
+
+
+def paired_summary(gap: np.ndarray) -> dict:
+    """How many files are behind (gap > 0), and two-sided sign and Wilcoxon signed-rank tests."""
+    gap = np.asarray(gap, dtype=float)
+    behind, ahead = int((gap > 0).sum()), int((gap < 0).sum())
+    sign_p = float(stats.binomtest(behind, behind + ahead, 0.5).pvalue) if behind + ahead else float("nan")
+    wilcoxon_p = float(stats.wilcoxon(gap).pvalue) if np.any(gap != 0) else float("nan")
+    return {"n": int(gap.size), "behind": behind, "mean": float(gap.mean()), "median": float(np.median(gap)),
+            "sign_p": sign_p, "wilcoxon_p": wilcoxon_p}
+
+
+PAIRED = (("agglomerative/hindsight L=1", "0.5"), ("agglomerative/hindsight L=1", None),
+          ("agglomerative/hindsight L=2", None), ("agglomerative/parent L=1 +drop", None),
+          ("agglomerative/parent L=2 +drop", None))  # (series, point); None: the series' best aggregate point
+
+
+def paired_numbers(N: S.Numbers) -> pd.DataFrame:
+    rows = []
+    for order in (5, 4):
+        name = f"post_recall_d{order}"
+        s, files = S.summary(name), S.files(name, order)
+        N.section(f"Paired per-file tests, D={order}: grouping minus prune-greedy at the same memory {S.src(name)}")
+        for kind in ("text", "binary"):
+            f = files[files["kind"] == kind]
+            for series, point in PAIRED:
+                pt = point if point is not None else str(S.best(s, kind, series)["point"])
+                g = paired_gaps(f, series, pt)
+                p = paired_summary(g["gap"].to_numpy())
+                N.add(f"{kind} {series} at k={pt} n_distinct{'' if point else ' (its best aggregate point)'}: behind "
+                      f"pruning on {p['behind']} of {p['n']} files; mean gap {p['mean']:+.4f} bpb, median "
+                      f"{p['median']:+.4f}; sign test p={p['sign_p']:.2g}, Wilcoxon p={p['wilcoxon_p']:.2g}; "
+                      f"{int(g['outside'].sum())} files outside pruning's memory range"
+                      + ("; ahead on " + ", ".join(f"{r.file} ({r.gap:+.3f})" for r in g[g["gap"] < 0].itertuples())
+                         if 0 < (g["gap"] < 0).sum() <= 4 else ""))
+                rows.append(g.assign(order=order, series=series, point=pt))
+    return pd.concat(rows)[["order", "kind", "series", "point", "file", "gap", "outside"]]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=S.RESULTS / "post_freeze")
@@ -338,6 +401,7 @@ def main() -> int:
     recall_numbers(N)
     fig_recall(args.out, N)
     fig_breakdown(args.out, breakdown_numbers(N))
+    paired_numbers(N).to_csv(args.out / "paired_per_file.csv", index=False)
     text = N.render().replace("Numbers quoted in docs/presentation-outline.md, written by harness.slides.",
                               "Post-freeze numbers (2026-11-30 on), written by harness.post_freeze.")
     (args.out / "numbers.txt").write_text(text)

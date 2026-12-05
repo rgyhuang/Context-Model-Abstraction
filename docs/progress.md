@@ -364,6 +364,14 @@ On Roy's request ("Create a draft of the presentation, along with a script/backg
 
 ## Results so far
 
+### Post-freeze 6: paired per-file tests of grouping against pruning (2026-12-05)
+
+From [`post_freeze/numbers.txt`](../results/post_freeze/numbers.txt) (the two "Paired per-file tests" sections) and [`post_freeze/paired_per_file.csv`](../results/post_freeze/paired_per_file.csv), written by `harness.post_freeze` from `post_recall_d5.csv` and `post_recall_d4.csv` (`69e4354c86d4`). **Post-freeze; no grid was rerun.** For each file, a grouping point's bpb minus `prune-greedy`'s at the same modeled memory (pruning's curve is linear between its points and flat beyond them), then a two-sided sign test and a Wilcoxon signed-rank test over the files. These replace the *ad hoc* tallies of "Status (2026-12-03)", which they match.
+
+- **Text, the headline grouping (agglomerative, hindsight cost, L = 1).** At k = n_distinct/2 it is behind pruning on 18 of 18 files at both orders (mean gap +0.070 bpb at D = 5, +0.086 at D = 4; p = 7.6e-6 on both tests). At its best aggregate point it is behind on 17 of 18 at D = 5 (+0.029; ahead on xargs.1) and 18 of 18 at D = 4 (+0.026).
+- **Text, the drop variant at L = 2,** the strongest grouping in the project. Behind on 14 of 18 files at D = 5 (mean +0.006, Wilcoxon p = 0.002) and 11 of 18 at D = 4 (+0.005, p = 0.23). So "level with pruning" (Post-freeze 3) holds at D = 4. At D = 5 it is a tie in the aggregate only, carried by book1 and plrabn12.txt.
+- **Binary.** The headline grouping at k = n_distinct/2 is ahead of pruning on kennedy.xls alone at D = 5 (5 of 6 behind, p = 0.22) and on kennedy.xls and geo at D = 4 (p = 0.69). No binary comparison is significant.
+
 ### Post-freeze 5: the game-side check of RQ3, in Leduc hold'em (2026-12-05)
 
 Files: [`game_rq3.csv`](../results/game_rq3.csv) (2,850 solves, commit `668b8209ced3`), and from `harness.game_rq3 report`: [`game/numbers.txt`](../results/game/numbers.txt), [`game/game_samples.png`](../results/game/game_samples.png), [`game/game_sizes.png`](../results/game/game_sizes.png), [`game/waugh_table1.csv`](../results/game/waugh_table1.csv). **Post-freeze.** Protocol and predictions: "Pre-registered 2026-12-05" above, committed in `668b820` before the run. Exploitability is in mb/h in the full game by exact best response (1 chip = 500 mb), the mean of the two seats unless a seat is named. T is the number of sampled deals the solver sees.
