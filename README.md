@@ -60,6 +60,7 @@ docs/
   proposal.tex       The approved project proposal
   results.md         The frozen results, one paragraph per research question
   formal-section.md  Coding as a zero-sum game against nature; what an abstraction costs
+  writeup.tex, .pdf  The final report (draft of 2026-12-05); build: cd docs && latexmk -pdf writeup.tex
   progress.md        Running log: open questions, decisions, results, AI-use log
 ```
 

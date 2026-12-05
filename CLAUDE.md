@@ -43,7 +43,7 @@ configs/         grid configs
 scripts/         get_data.sh
 data/            corpora (gitignored)
 results/         CSVs (committed) and plots
-docs/            proposal.tex, progress.md, results.md, formal-section.md
+docs/            proposal.tex, progress.md, results.md, formal-section.md, writeup.tex (the report)
 ```
 `proposal.tex` and its LaTeX build files are currently at the repo root: move `proposal.tex` into `docs/` and gitignore `*.aux *.log *.fls *.fdb_latexmk *.synctex.gz *.out`.
 
