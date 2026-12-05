@@ -1,0 +1,71 @@
+ranks,abstraction,infosets,series,mbh
+3,JQK,33,best a strategy in it can do,199.91910063760048
+3,J.QK,66,best a strategy in it can do,108.94978384852303
+3,JQ.K,66,best a strategy in it can do,84.8667260239403
+3,J.Q.K,99,best a strategy in it can do,53.840804134272204
+3,FULL,144,best a strategy in it can do,0.004755564864615536
+3,JQK,33,equilibrium of 10 sampled deals,770.1208006261179
+3,J.QK,66,equilibrium of 10 sampled deals,697.2059141927967
+3,JQ.K,66,equilibrium of 10 sampled deals,670.38932245198
+3,J.Q.K,99,equilibrium of 10 sampled deals,675.9744386969883
+3,FULL,144,equilibrium of 10 sampled deals,667.0107204965103
+3,JQK,33,equilibrium of 300 sampled deals,537.5976365150966
+3,J.QK,66,equilibrium of 300 sampled deals,396.1040621764834
+3,JQ.K,66,equilibrium of 300 sampled deals,297.90898445536243
+3,J.Q.K,99,equilibrium of 300 sampled deals,298.75589757741426
+3,FULL,144,equilibrium of 300 sampled deals,132.46536332201703
+3,JQK,33,"equilibrium of 10,000 sampled deals",599.2560211497187
+3,J.QK,66,"equilibrium of 10,000 sampled deals",367.6415676516995
+3,JQ.K,66,"equilibrium of 10,000 sampled deals",254.19900924678578
+3,J.Q.K,99,"equilibrium of 10,000 sampled deals",298.4689151578619
+3,FULL,144,"equilibrium of 10,000 sampled deals",22.039304113867125
+3,JQK,33,equilibrium under true chance,601.5568349506489
+3,J.QK,66,equilibrium under true chance,372.02149522622983
+3,JQ.K,66,equilibrium under true chance,244.87174916184355
+3,J.Q.K,99,equilibrium under true chance,322.1875888700721
+3,FULL,144,equilibrium under true chance,0.004755564864615536
+8,k=1,33,best a strategy in it can do,426.8157818653765
+8,k=2,66,best a strategy in it can do,138.3982875922505
+8,k=3,99,best a strategy in it can do,78.58766813960978
+8,k=4,132,best a strategy in it can do,54.09738045833629
+8,k=5,165,best a strategy in it can do,43.66166742996677
+8,k=6,198,best a strategy in it can do,43.21409600234033
+8,k=7,231,best a strategy in it can do,48.86612627402501
+8,k=8,264,best a strategy in it can do,37.400391557347575
+8,FULL,984,best a strategy in it can do,0.004839387834063014
+8,k=1,33,equilibrium of 10 sampled deals,947.2693337917653
+8,k=2,66,equilibrium of 10 sampled deals,520.1881728619235
+8,k=3,99,equilibrium of 10 sampled deals,534.7639068293588
+8,k=4,132,equilibrium of 10 sampled deals,553.0015829389408
+8,k=5,165,equilibrium of 10 sampled deals,569.7666333557324
+8,k=6,198,equilibrium of 10 sampled deals,555.0608525690784
+8,k=7,231,equilibrium of 10 sampled deals,592.7951034618848
+8,k=8,264,equilibrium of 10 sampled deals,604.8528435259052
+8,FULL,984,equilibrium of 10 sampled deals,904.4782353142191
+8,k=1,33,equilibrium of 300 sampled deals,857.2557155422707
+8,k=2,66,equilibrium of 300 sampled deals,276.4240671771651
+8,k=3,99,equilibrium of 300 sampled deals,186.63599086443725
+8,k=4,132,equilibrium of 300 sampled deals,145.44710131229644
+8,k=5,165,equilibrium of 300 sampled deals,139.54872362683165
+8,k=6,198,equilibrium of 300 sampled deals,135.86965495266665
+8,k=7,231,equilibrium of 300 sampled deals,144.0117734005081
+8,k=8,264,equilibrium of 300 sampled deals,148.9741635451349
+8,FULL,984,equilibrium of 300 sampled deals,210.7131299834718
+8,k=1,33,"equilibrium of 10,000 sampled deals",746.5143871367983
+8,k=2,66,"equilibrium of 10,000 sampled deals",258.0313500294893
+8,k=3,99,"equilibrium of 10,000 sampled deals",140.61240012067987
+8,k=4,132,"equilibrium of 10,000 sampled deals",111.97251900837276
+8,k=5,165,"equilibrium of 10,000 sampled deals",93.85746416211751
+8,k=6,198,"equilibrium of 10,000 sampled deals",91.75304062899238
+8,k=7,231,"equilibrium of 10,000 sampled deals",105.34240382114686
+8,k=8,264,"equilibrium of 10,000 sampled deals",104.68744571562506
+8,FULL,984,"equilibrium of 10,000 sampled deals",32.94763643903816
+8,k=1,33,equilibrium under true chance,735.4638937331476
+8,k=2,66,equilibrium under true chance,256.9329852479762
+8,k=3,99,equilibrium under true chance,140.0792726737759
+8,k=4,132,equilibrium under true chance,103.10263539275184
+8,k=5,165,equilibrium under true chance,92.38239204443138
+8,k=6,198,equilibrium under true chance,92.378069234308
+8,k=7,231,equilibrium under true chance,107.11886938587769
+8,k=8,264,equilibrium under true chance,114.65926258764227
+8,FULL,984,equilibrium under true chance,0.004839387834063014

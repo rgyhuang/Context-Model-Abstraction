@@ -14,6 +14,18 @@
 
 7. **From the 2026-12-03 audit: three choices for the write-up (due Dec 10; there is no draft in the repo).** (a) The paired per-file tests under "Status (2026-12-03)" are *ad hoc*. They make the text result stronger and one Post-freeze 3 sentence weaker, so I recommend adding them to `harness.post_freeze` so that the write-up can quote them. (b) L1, L2 and byte-order EMD k-means have one seed where the protocol says three; two more seeds would be a rerun into new files. (c) The scope paragraph: say plainly that no game is solved here, and say what the results mean for game abstraction (suggestions in the status section). Defaults in force: nothing is added or rerun, and the ad hoc numbers stay out of the write-up.
 
+8. **The game-side check (2026-12-05): two choices for the write-up.** (a) Two of its five predictions failed at 3 ranks (no estimation advantage there: the full game is the best or level at every sample size), and one failed in part at 8. I recommend printing the table of predictions and outcomes from "Post-freeze 5" as it is; the misses are what make the 8-rank result credible. (b) It is one game family at two sizes, added five days before the deadline. I recommend a short section after RQ3 that is titled as a check of RQ3's reading and not as a fourth research question, followed by `docs/formal-section.md`. Defaults in force: `results.md` stays the frozen record, and the write-up cites "Post-freeze 5" and the formal section.
+
+## Status (2026-12-05): a game-side check of RQ3 and a formal section, both done
+
+On Roy's "both" (see "Resolved 2026-12-05"). His reply came on Dec 5, so the Dec 6 cut-off for figures is met with a day to spare. Rust tests 59, Python tests 536.
+
+- **The solver** (`02f7607`). `harness/leduc.py`: limit Leduc hold'em with R ranks, CFR+ in vector form with each player in its own abstraction and any distribution over deals, exact value and best response in the full game, Waugh et al.'s pair/no-pair abstractions, and the rank partitions from `harness.clustering` run on hand-strength histograms. 36 tests: hand-worked payoffs, OpenSpiel's `leduc_poker` on arbitrary profiles, and Waugh et al.'s Table 1.
+- **The experiment** (`668b820`, with the pre-registration). `harness/game_rq3.py run` gave `results/game_rq3.csv` at that commit; `report` writes `results/game/`. Results under "Post-freeze 5".
+- **The formal section.** [`formal-section.md`](formal-section.md): coding as a zero-sum game against an adversarial nature, the decomposition of an abstraction's cost into hindsight loss plus regret, how the regret of the Dirichlet estimators grows, and when a merge pays. 15 tests in `harness/tests/test_formal.py`, one of which computes the equilibrium of the one-table game by brute force.
+
+**Next:** the write-up (Dec 10). Open questions 6, 7 and 8 are choices for it. Not run: MCCFR as the finite budget, any game other than Leduc, and everything listed as not done under "Resolved 2026-11-30".
+
 ## Status (2026-12-03): audit of scope, validity and substance
 
 On Roy's request. No code, config or results file changed. Both suites pass at `08adb2f` (Rust 59, Python 481). Numbers marked *ad hoc* came from throwaway scripts over the committed CSVs (session scratch, not committed), so by the ground rule they cannot be quoted in the write-up until committed code produces them.
@@ -92,6 +104,8 @@ Written and committed before any result with both players abstracted, or any sam
 **What would count against the reading in `results.md`:** FULL the best at every T, or a coarse-over-fine advantage that does not shrink with T.
 
 **What this cannot show.** Nothing about RQ1 or RQ2. It is one small game, and in a one-card game the ranks are ordered, so it says nothing about which distance to cluster with. Solving the sampled game is one model of a finite budget; a fixed number of MCCFR iterations is another and is not run.
+
+*Correction, 2026-12-05, after the run.* The reason given above for 8 ranks is wrong. I had checked only consecutive k. The partitions at 6 and 13 ranks also contain refinement chains (k = 6, 5, 4, 2, 1 and k = 13, 12, 11, 6, 4, 3, 1), so 8 is not special in that respect; its chain k = 8, 4, 2, 1 is merely the one that halves. The size was still fixed before any abstraction result, and the analysis uses every refinement pair among the abstractions, not one chain, so no number depends on this.
 
 ## Resolved 2026-11-30
 
@@ -225,6 +239,16 @@ On Roy's request ("Create a draft of the presentation, along with a script/backg
 
 ## Decisions (with reasons)
 
+### The game-side check (2026-12-05)
+
+- **The finite budget is a sampled game, not a number of MCCFR iterations.** The solver gets T sampled deals and solves that empirical game to convergence. This separates estimation from optimization error and is deterministic given a seed, and it is the closest counterpart of the compressor's protocol (counts from the first half, cost on the second). MCCFR iterations would mix the two errors and add a choice of sampling scheme.
+- **Abstractions are Waugh et al.'s pair/no-pair family,** so the 3-rank numbers can be checked against their Table 1, and perfect recall holds, which CFR's guarantee and their Theorem 3 need. `Abstraction.build` refuses imperfect recall.
+- **Rank partitions come from `harness.clustering` unchanged:** each card's histogram of round-2 hand strength in 256 ordered bins, the lossless pre-pass (which merges the two suits of a rank, the suit isomorphism), then k-means with `emd_byte`, the distribution-aware EMD these ordered histograms are made for. The merge costs and the other distances were not tried on the game.
+- **8 ranks for the larger game,** fixed before any abstraction result, for a chain that halves (k = 8, 4, 2, 1) at a size that solves in seconds. The pre-registration's claim that 6 and 13 ranks give no chain was wrong (see the correction there).
+- **Exploitability by seat.** Waugh et al.'s Table 1 turned out to be the first player's strategy only (the numbers match that seat and not the mean). The CSV keeps both seats; the summary uses their mean.
+- **`open_spiel` is a pinned requirement,** used only by the tests, as POT is for the EMD. The tests skip if it is missing.
+- **The game value is read off the converged solve of the unabstracted game** (the midpoint of the two best-response bounds, 0.01 mb/h apart), so each seat's exploitability needs no outside constant.
+
 ### Post-freeze (2026-11-30)
 
 - **`--costs-out` is a TSV of shortest round-trip decimals,** not a binary dump: exact, readable, and about 15 MB per kennedy.xls run in `work/anatomy/` (gitignored). Summed in order, its lines give `prefix_bits` and `suffix_bits` bit for bit (Rust test).
@@ -339,6 +363,39 @@ On Roy's request ("Create a draft of the presentation, along with a script/backg
 - **Git.** The repo was initialized this session. M1 work is on branch `m1`, on top of an initial commit on `main` that holds only the proposal and CLAUDE.md. Merge `m1` into `main` when you're happy with it.
 
 ## Results so far
+
+### Post-freeze 5: the game-side check of RQ3, in Leduc hold'em (2026-12-05)
+
+Files: [`game_rq3.csv`](../results/game_rq3.csv) (2,850 solves, commit `668b8209ced3`), and from `harness.game_rq3 report`: [`game/numbers.txt`](../results/game/numbers.txt), [`game/game_samples.png`](../results/game/game_samples.png), [`game/game_sizes.png`](../results/game/game_sizes.png), [`game/waugh_table1.csv`](../results/game/waugh_table1.csv). **Post-freeze.** Protocol and predictions: "Pre-registered 2026-12-05" above, committed in `668b820` before the run. Exploitability is in mb/h in the full game by exact best response (1 chip = 500 mb), the mean of the two seats unless a seat is named. T is the number of sampled deals the solver sees.
+
+**The solver checks out against two outside references.** Value and exploitability of arbitrary strategy profiles equal OpenSpiel's `leduc_poker` to 1e-10 (tests). Of Waugh et al.'s (2009) Table 1, the five entries that do not depend on which equilibrium a solver returns are reproduced within 0.11 mb/h (published 0.0, 55.2, 69.0, 126.3, 219.3; ours 0.0, 55.2, 69.0, 126.3, 219.4). Of the ten that do, four are within 4 mb/h and six differ by 12 to 52, as expected when theirs is CPLEX's equilibrium and ours CFR+'s.
+
+**The predictions, and what happened.**
+
+| | 3 ranks | 8 ranks |
+|---|---|---|
+| **P1** best representable never rises with refinement | held: 0 of 9 refinement pairs violate it | held: 0 of 30 |
+| **P2** the abstract equilibrium is not monotone (the pathology) | held: J.Q.K 322.2 is more exploitable than the coarser JQ.K 244.9 | no prediction made; 5 of 30 pairs are non-monotone |
+| **P3** with few samples a coarser abstraction is the best | **failed:** FULL is the best or level at every T | held up to T = 300; two parts failed (below) |
+| **P4** that advantage fades with T, the pathology does not | nothing to fade; the pathology persists | held: sign change between T = 300 and 1,000; 3 of 5 pathology pairs persist |
+| **P5** best-representable misranks at T = 10, ranks well at large T | **failed:** +0.90 or more at every T | held in direction: −0.33 at T = 10, +0.88 to +0.95 from T = 1,000 |
+
+- **P2, the pathology.** At 3 ranks the first player's J.Q.K strategy is at 363.5 and JQ.K's at 272.2; Waugh et al. have 359.9 and 272.2. At 8 ranks k=8 (114.7) is more exploitable than k=7 (107.1), k=6 (92.4), k=5 (92.4) and k=4 (103.1), and k=7 more than k=4.
+- **P3 at 8 ranks.** The least exploitable abstraction is k=2 at T = 10 (520 against 905 for FULL, ahead on 18 of 20 seeds), k=4 at T = 30 (336 against 713), k=7 at T = 100 (198 against 386) and k=6 at T = 300 (136 against 211), each ahead on 20 of 20 seeds. From T = 1,000 it is FULL.
+- **P3 at 3 ranks.** FULL is the best at every T. At T = 10 it is level with the abstractions: 667 against 670 for JQ.K, a coarser abstraction ahead on 10 of 20 seeds.
+- **Two parts of P3 failed at both sizes.** The coarsest abstraction does not beat FULL at T = 10 (947 against 905 at 8 ranks, 770 against 667 at 3). And the size of the best abstraction is not monotone in T at 8 ranks (66, 132, 231, 198 information sets, then 984), although k=6 and k=7 are inside each other's seed range at both T.
+- **P4 at 8 ranks.** FULL minus the best coarser abstraction is +384, +377, +187, +75, −8, −36, −59, −75, −82 over the grid. At T = 100,000 every abstraction is within 10.2 mb/h of its true-chance value. The three pathology pairs that persist are k=8 over k=7, k=6 and k=5. The two that do not both involve k=4 (k=8 over it by 11.6 and k=7 by 4.0 under true chance), whose mean at T = 100,000 is 8.4 above its true-chance value and inside the seed range of both.
+- **P5.** At 8 ranks the rank correlation between best-representable and realised exploitability is −0.33 at T = 10, +0.30 to +0.48 for T = 30 to 300, +0.88 to +0.95 from T = 1,000 and +0.82 under true chance.
+- **Not predicted: with both players abstracted, more data can make a strategy more exploitable.** At 3 ranks J.Q.K is at 278.5 at T = 1,000, 315.3 at T = 100,000 and 322.2 under true chance. At 8 ranks k=8 is at 101.9 at T = 3,000 and 114.7 under true chance. FULL's curve only falls. These are means of 20 seeds whose ranges overlap, so I report the pattern and claim no cause.
+- **Convergence check.** At T = 1,000, doubling CFR+'s iterations moves the mean over seeds by at most 1.5 mb/h at 3 ranks and 0.8 at 8. A single solve moves by up to 21.0 and 7.7 (median 0.18): these abstract games have many equilibria, and the one CFR+ reaches can change.
+
+**What it means for RQ3.**
+
+1. **In a game with an opponent both causes exist, and at 8 ranks they come apart as predicted.** The advantage of a coarse abstraction under a small sample is large, shrinks with data and reverses; the pathology does not shrink. The compressor's coarser-beats-finer behaves like the first kind: it fades with data (enwik7), and the compressor has no second abstraction for an equilibrium to be selected against.
+2. **At 3 ranks only the pathology shows, which the prediction got wrong.** *After the fact, and untested:* the 3-rank abstractions remove 31% to 77% of the information sets and cost at least 245 mb/h under true chance, so there was little estimation to save. At 8 ranks they remove 73% to 97% and cost from 92.
+3. **The best-representable measure behaves as `hindsight_loss_bits` did.** At 8 ranks it ranks abstractions well when data is plentiful and badly when it is scarce. The compressor's hindsight loss ranked groupings within a family and misranked pruning at D = 5, where the top order is starved of data.
+
+**Limits.** One game family at two sizes. With both players abstracted a value depends on the equilibrium CFR+ reaches. Solving the sampled game is one model of a finite budget; a fixed number of MCCFR iterations is another and was not run. Nothing here bears on RQ1 or RQ2, or on which distance to cluster with.
 
 ### Post-freeze 4: where the memory goes (2026-11-30)
 
@@ -602,6 +659,7 @@ Mean `heldout_bpb` over the 24 distinct files, a sanity check rather than an exp
 
 ## AI-use log
 
+- **2026-12-05.** GitHub Copilot in VS Code, one agent, no subagents. On Roy's question of whether a game-solving element could still be added, proposed three options and, on his "both", built two. Read Waugh et al. (2009) first. Wrote `harness/leduc.py` and its 36 tests (`02f7607`), `harness/game_rq3.py` and its 4 tests, and the pre-registered protocol and predictions (`668b820`); ran the 2,850 solves and the report; wrote `docs/formal-section.md` and the 15 tests of `harness/tests/test_formal.py`, after checking the regret formula numerically with a throwaway script. Added `open_spiel` to the requirements. Wrote "Resolved 2026-12-05", "Pre-registered 2026-12-05", the 2026-12-05 status, decisions and results, and open question 8, and updated `CLAUDE.md`, the README and the per-directory notes. Before the pre-registration was committed I had seen the unabstracted game converge, the best-representable numbers at 3 ranks and the rank partitions, and nothing with both players abstracted or with sampled chance.
 - **2026-12-03.** GitHub Copilot in VS Code, one agent, no subagents. Audited the project's scope, validity and substance on Roy's request: read the proposal, `results.md`, this log and the course page; ran both test suites; reran five `ctc eval` rows and compared them with `m3_d5.csv`; recomputed the headline aggregates, ran paired per-file tests and an end-to-end leakage test, and compared real compressed sizes with bzip2, all with throwaway scripts (session scratch, not committed); read `memory.rs` and the build path of `reduce.rs`. Wrote the 2026-12-03 status section and open question 7. No code, config or results file changed.
 - **2026-11-30.** Claude Code (Claude Opus 5.5), one agent, no subagents. Answered Roy's questions on why the model is built per file rather than shipped pretrained, and how the project relates to game solving (abstraction side, not equilibrium finding; the regret decomposition as the main tie), with suggestions for framing the write-up. Ran both test suites (all pass; Python 455). Then, on Roy's question of what could still be run before the write-up, listed the open follow-ups by cost and value and took an *ad hoc* look at the cached kennedy.xls group files with throwaway scripts in the session scratchpad (not committed). On Roy's "yes", recorded the lifted freeze (`a614a5d`, which also committed the 2026-11-22 notes), then wrote `ctc eval --costs-out` (`Model::top_use`, `EvalOptions::record_costs`) with a Rust test, and `harness.anatomy` with 12 tests (`c2798c1`, `d34dad0`). Ran it to produce the `post_kennedy_*` results, and wrote the 2026-11-30 status, decisions, results and open question 6. The scratch look first suggested that grouping learned "sparse contexts"; the committed breakdown showed that was wrong (the lead is an alias into a row-independent column table), and only the committed numbers are reported. On Roy's "Item 2", wrote the parent merge cost and the drop rule (`blend_predictions`, `ParentMergeCost`, `parent_state`, `drop_mask`, the grid's `drop` flag) with 12 tests, the `post_parent_d5`/`d4` configs (`0635286`), and `harness.post_freeze` with its tests (`74bb70c`); ran both grids and the summary; ran the data-viz palette validator for the figure's colors; wrote the Post-freeze 2 status, decisions and results. On Roy's "Yes" to items 3 and 4: wrote the `post_recall_d5`/`d4` configs (`69e4354`) and the recall and memory sections of `harness.post_freeze` (`34abd73`), ran both grids (D = 4 with my edits stashed, see Decisions) and the summary, and wrote the Post-freeze 3 and 4 status, decisions and results.
 - **2026-11-22.** GitHub Copilot in VS Code, one agent, no subagents. Reviewed Roy's Google Slides deck: read the exported text and speaker notes, rendered the PDF export slide by slide, checked every number against `results/slides/numbers.txt`, reran `ctc counts` on book1 and recomputed the slide 7 merge cost with a throwaway script (not committed), and ran both test suites. Wrote the 2026-11-22 status section and open question 5. No code, config, results file or slide changed.

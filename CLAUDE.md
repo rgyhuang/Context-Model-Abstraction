@@ -12,6 +12,7 @@ Roy Huang's final project for CMU 15-888 Computational Game Solving (Fall 2026):
 - RQ2: which distance and clustering method group best (poker's EMD vs. merge cost in bits vs. simple baselines)?
 - RQ3: with no memory limit, can grouping improve compression of small files, where contexts are seen too rarely to learn from? (The game analog: a finer abstraction need not do better, Waugh et al. 2009.)
 - Non-goal: competing with PPMd or PAQ. The compressor is a test bed for abstraction methods.
+- Game-side check (added 2026-12-05 on Roy's go-ahead, post-freeze): RQ3's reading, that coarser-beats-finer is an estimation effect and not the equilibrium-selection pathology, is tested in Leduc hold'em with CFR+ and exact best response (`harness/leduc.py`, `harness/game_rq3.py`). `docs/formal-section.md` states coding as a zero-sum game against nature and what an abstraction costs in it. Protocol, predictions and results: `docs/progress.md`, "Pre-registered 2026-12-05" and "Post-freeze 5".
 
 ## Deadlines
 - **Fri Nov 13, 2026: results freeze.** All numbers and plots final; nothing new after this. *Lifted 2026-11-30 by Roy for four follow-ups only* (`docs/progress.md`, "Resolved 2026-11-30"); the frozen record is commit `4f8caba`, and post-freeze numbers go in new results files and are labelled as such.
@@ -37,18 +38,18 @@ ctc/             Rust crate: model, range coder, baselines, eval, online groupin
   src/coder.rs   range coder
   src/reduce.rs  memory-saving methods (baselines and grouping)
   src/memory.rs  the memory model (the only place memory is computed)
-harness/         Python: distances, clustering, grid runner, plots; tests in harness/tests/
+harness/         Python: distances, clustering, grid runner, plots, the Leduc solver; tests in harness/tests/
 configs/         grid configs
 scripts/         get_data.sh
 data/            corpora (gitignored)
 results/         CSVs (committed) and plots
-docs/            proposal.tex, progress.md, results.md
+docs/            proposal.tex, progress.md, results.md, formal-section.md
 ```
 `proposal.tex` and its LaTeX build files are currently at the repo root: move `proposal.tex` into `docs/` and gitignore `*.aux *.log *.fls *.fdb_latexmk *.synctex.gz *.out`.
 
 ## Commands
 - Rust: `cargo build --release --manifest-path ctc/Cargo.toml` and `cargo test --manifest-path ctc/Cargo.toml`. Run `cargo fmt` and `cargo clippy` before committing.
-- Python: `python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt` (numpy, scipy, pandas, matplotlib, pot, pytest). Tests: `.venv/bin/python -m pytest harness/tests -q`
+- Python: `python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt` (numpy, scipy, pandas, matplotlib, pot, open_spiel, pytest). Tests: `.venv/bin/python -m pytest harness/tests -q`
 - Data: `scripts/get_data.sh` downloads into `data/`:
   - Calgary corpus: https://corpus.canterbury.ac.nz/resources/calgary.tar.gz. The tarball holds 18 files; delete `paper3`–`paper6` to get the standard 14 (bib book1 book2 geo news obj1 obj2 paper1 paper2 pic progc progl progp trans).
   - Canterbury corpus, 11 files: https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz (alice29.txt asyoulik.txt cp.html fields.c grammar.lsp kennedy.xls lcet10.txt plrabn12.txt ptt5 sum xargs.1). `ptt5` is byte-identical to Calgary's `pic`: run it, but average over the 24 distinct files.
@@ -63,6 +64,7 @@ docs/            proposal.tex, progress.md, results.md
   - SPEC: `none`, `none-frozen`, `depth:d`, `prune-count:m`, `prune-greedy:n`, `hash:K`, `random:k`, `group:FILE.tsv` (lines: context hex, group id; applied at the split, the file must list exactly the prefix's order-D contexts). Suffix `+grow` (e.g. `group:FILE.tsv+grow`, also valid on `random:k`) lets order-D contexts first seen after the split get their own tables, as in `none`; this is the RQ3 comparison against `none`. Suffix `+partial` (`group:` only, combines with `+grow`; see Model) lets the file omit prefix contexts, which are dropped; a dropped context seen again after the split counts as new under `+grow`, since a pruned context leaves no record.
 - Grid: `.venv/bin/python -m harness.grid configs/NAME.toml` writes `results/NAME.csv`. Plots: `.venv/bin/python -m harness.plot results/NAME.csv`
 - Slides: `.venv/bin/python -m harness.slides` writes the talk's figures and `numbers.txt` into `results/slides/` from the committed CSVs. A number quoted in `docs/presentation-outline.md` or `docs/results.md` should be in that file
+- Game: `.venv/bin/python -m harness.game_rq3 run` writes `results/game_rq3.csv` (2,850 CFR+ solves, about 12 minutes on 13 processes; it refuses a dirty tree), and `.venv/bin/python -m harness.game_rq3 report` writes the figures and `numbers.txt` into `results/game/` from that CSV
 
 ## Model (the same for every experiment)
 - Bytes; orders 0..D (default D = 5) on top of an order −1 uniform base (1/256).
@@ -143,6 +145,8 @@ Clustering (deterministic given a seed):
 - The KL k-means objective never increases and equals the final grouping's hindsight loss; the Python hindsight loss of a grouping equals `ctc eval`'s `hindsight_loss_bits` for the same group file.
 - The lossless pre-pass has hindsight loss exactly 0; `group:` with an identity grouping and `random:k` with k = n_ctx reproduce `none-frozen`'s `heldout_bpb`; on a small input, `hash:K` with K large enough for no collisions reproduces `none`'s.
 - The same seed twice gives identical grouping files and compressed bytes.
+- The game-side check: Leduc payoffs worked by hand; the value and exploitability of arbitrary strategy profiles equal OpenSpiel's `leduc_poker`; the entries of Waugh et al.'s Table 1 with an unabstracted opponent are reproduced within 0.5 mb/h; best-representable exploitability never rises along a refinement chain; an abstraction with imperfect recall is refused; the same seed gives the same sampled deals and the same CSV row.
+- The formal section: the one-table game's value by brute force (NML equalizes regret and every Dirichlet coder does worse on some sequence), the cost of an abstraction equals hindsight loss plus regret with the coder run byte by byte, and the adaptive merge cost equals the hindsight cost minus the regret saved.
 
 ## `docs/progress.md`
 Update it at the end of every session with:
@@ -157,7 +161,9 @@ Game abstraction:
 - Johanson et al. 2013 (distribution-aware EMD, OCHS, imperfect recall, CFR-BR evaluation): https://poker.cs.ualberta.ca/publications/AAMAS13-abstraction.pdf
 - Brown, Ganzfried & Sandholm 2015 (hierarchical abstraction, Algorithm 3): https://www.cs.cmu.edu/~sandholm/hierarchical.aamas15.pdf
 - Kroer & Sandholm 2016 (bound-minimizing abstraction as clustering): https://arxiv.org/abs/1409.3302
-- Waugh et al. 2009 (abstraction pathologies): https://poker.cs.ualberta.ca/publications/AAMAS09-abstraction.pdf
+- Waugh et al. 2009 (abstraction pathologies; the Leduc card abstractions and Table 1 that the game-side check reproduces): https://poker.cs.ualberta.ca/publications/AAMAS09-abstraction.pdf
+- Southey et al. 2005 (Leduc hold'em): https://arxiv.org/abs/1207.1411
+- Tammelin 2014 (CFR+): https://arxiv.org/abs/1407.5042
 - Gilpin & Sandholm 2007 (GameShrink, lossless abstraction): https://doi.org/10.1145/1284320.1284324
 
 Clustering and compression:
@@ -168,3 +174,4 @@ Clustering and compression:
 - Bartlett, Pfau & Wood 2010 (random and greedy leaf deletion): https://icml.cc/Conferences/2010/papers/549.pdf
 - Dillinger, Hübschle-Schneider, Sanders & Walzer 2022 (ribbon retrieval; justifies the per-context map cost): https://arxiv.org/abs/2109.01892
 - Mahoney, *Data Compression Explained* (PPM, CTW, hashing, coders): https://mattmahoney.net/dc/dce.html
+- Xie & Barron 2000 (minimax regret under log loss, the value of the one-table game in `docs/formal-section.md`; Shtarkov 1987 is the original): https://doi.org/10.1109/18.825803

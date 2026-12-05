@@ -14,7 +14,7 @@ The compressor is a test bed for abstraction methods, not a competitor to PPMd o
 
 ## Status
 
-Milestones M1, M2 and M3 (P0) are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, the Python distances and clustering, and the grid and plots on Calgary and Canterbury at D = 5 and D = 4. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M4 is done except online regrouping in the encoder, which was not built: memory-model sensitivity, a fine k sweep on kennedy.xls, an EMD with a learned ground distance, and enwik7. Results were frozen on 2026-11-13: [`docs/results.md`](docs/results.md) has one paragraph per research question, [`docs/presentation-outline.md`](docs/presentation-outline.md) the talk, and `python -m harness.slides` rebuilds the talk's figures and every quoted number in `results/slides/`. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
+Milestones M1, M2 and M3 (P0) are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, the Python distances and clustering, and the grid and plots on Calgary and Canterbury at D = 5 and D = 4. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M4 is done except online regrouping in the encoder, which was not built: memory-model sensitivity, a fine k sweep on kennedy.xls, an EMD with a learned ground distance, and enwik7. Results were frozen on 2026-11-13: [`docs/results.md`](docs/results.md) has one paragraph per research question, [`docs/presentation-outline.md`](docs/presentation-outline.md) the talk, and `python -m harness.slides` rebuilds the talk's figures and every quoted number in `results/slides/`. Two rounds of post-freeze work followed and are labelled as such wherever cited. On 2026-11-30: where the kennedy.xls result comes from, a merge cost measured against the parent, the recall sweep and the memory breakdown (`results/post_*`). On 2026-12-05: a check of RQ3's reading in a game with an opponent, Leduc hold'em solved with CFR+ in abstractions built by the project's clustering code (`results/game_rq3.csv`, `results/game/`), and [`docs/formal-section.md`](docs/formal-section.md), which states coding as a zero-sum game against nature. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Repository layout
 
@@ -46,7 +46,10 @@ harness/             Python side: corpus list, file loaders, reference model, ex
   plot.py            Plots and rank correlations from a grid CSV
   calibrate.py       Checks the adaptive merge cost against the real model
   m1_check.py        Produces results/m1_check.csv
-  tests/             pytest suite (loaders, distances, clustering, reference model vs. ctc)
+  leduc.py           Leduc hold'em with R ranks: CFR+ in an abstraction, exact best response
+  game_rq3.py        The game-side check of RQ3: results/game_rq3.csv and results/game/
+  tests/             pytest suite (loaders, distances, clustering, reference model vs. ctc,
+                     the Leduc solver vs. OpenSpiel, the formal section's identities)
 scripts/
   get_data.sh        Downloads and verifies the corpora into data/
   data_manifest.sha256  SHA-256 of every corpus file
@@ -55,6 +58,8 @@ data/                Corpora, downloaded by scripts/get_data.sh (not committed)
 results/             Result CSVs and plots, each produced by a committed script
 docs/
   proposal.tex       The approved project proposal
+  results.md         The frozen results, one paragraph per research question
+  formal-section.md  Coding as a zero-sum game against nature; what an abstraction costs
   progress.md        Running log: open questions, decisions, results, AI-use log
 ```
 
@@ -102,6 +107,13 @@ Regenerate the M1 results table, which refuses to run on uncommitted code:
 
 ```sh
 .venv/bin/python -m harness.m1_check
+```
+
+The game-side check of RQ3 (Leduc hold'em; about 12 minutes on 13 processes, and it also refuses a dirty tree):
+
+```sh
+.venv/bin/python -m harness.game_rq3 run       # results/game_rq3.csv
+.venv/bin/python -m harness.game_rq3 report    # results/game/: numbers.txt and two figures
 ```
 
 ## How it fits together

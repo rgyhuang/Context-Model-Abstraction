@@ -1,0 +1,97 @@
+The game-side check of RQ3 (post-freeze, 2026-12-05), written by harness.game_rq3.
+Leduc hold'em with 3 and 8 ranks. Protocol: docs/progress.md, 'Pre-registered 2026-12-05'.
+
+Setup [game_rq3.csv @ 668b8209ced3]
+-----------------------------------
+Exploitability is in millibets per hand (mb/h; 1 chip = 500 mb), measured in the full game by exact best response. 'seat 0' is the first player's strategy, as in Waugh et al. (2009), Table 1; 'mean' is over the two seats. CFR+ iterations: true chance [8000], sampled chance [2000], convergence check [4000]. Sampled chance: 20 seeds, the same sampled deals for every abstraction at a seed.
+3 ranks: game value -0.085608 chips for player 0; the unabstracted game solved to 0.005 mb/h. Abstractions (information sets per player): FULL (144); J.Q.K (99, J.Q.K); JQ.K (66, JQ.K); J.QK (66, J.QK); JQK (33, JQK). Refinement chains: FULL > J.Q.K > JQ.K > JQK | FULL > J.Q.K > J.QK > JQK
+8 ranks: game value -0.099099 chips for player 0; the unabstracted game solved to 0.005 mb/h. Abstractions (information sets per player): FULL (984); k=8 (264, 0.1.2.3.4.5.6.7); k=7 (231, 0.1.2.3.4.5.6,7); k=6 (198, 0,1.2.3.4.5,6.7); k=5 (165, 0,1.2,3.4.5,6.7); k=4 (132, 0,1.2,3.4,5.6,7); k=3 (99, 0,1.2,3,4.5,6,7); k=2 (66, 0,1,2,3.4,5,6,7); k=1 (33, 0,1,2,3,4,5,6,7). Refinement chains: FULL > k=8 > k=4 > k=2 > k=1
+
+Validation: Waugh et al. (2009), Table 1, limit Leduc hold'em [game_rq3.csv @ 668b8209ced3]
+-------------------------------------------------------------------------------------------
+Opponent not abstracted (the entry does not depend on which equilibrium a solver returns), published / ours: FULL-FULL 0.0 / 0.0; J.Q.K-FULL 55.2 / 55.2; JQ.K-FULL 69.0 / 69.0; J.QK-FULL 126.3 / 126.3; JQK-FULL 219.3 / 219.4. Largest difference 0.11 mb/h.
+Opponent abstracted (the abstract game has many equilibria; theirs is CPLEX's, ours is CFR+'s), published / ours: JQ.K-JQ.K 272.2 / 272.2; JQ.K-J.Q.K 274.1 / 274.0; FULL-J.QK 345.7 / 306.4; FULL-JQ.K 348.9 / 327.9; J.Q.K-J.Q.K 359.9 / 363.5; J.Q.K-JQ.K 401.3 / 380.6; J.QK-J.QK 440.6 / 440.6; FULL-JQK 459.5 / 407.5; FULL-J.Q.K 491.0 / 503.0; JQK-JQK 755.8 / 743.2
+
+3 ranks, P1: the best a strategy in the abstraction can do (opponent not abstracted) [game_rq3.csv @ 668b8209ced3]
+------------------------------------------------------------------------------------------------------------------
+seat 0 / seat 1 / mean: FULL 0.0 / 0.0 / 0.0; J.Q.K 55.2 / 52.4 / 53.8; JQ.K 69.0 / 100.7 / 84.9; J.QK 126.3 / 91.6 / 108.9; JQK 219.4 / 180.4 / 199.9
+Refinement pairs (finer, coarser): 9. Pairs where the finer one is worse by more than 0.5 mb/h in either seat: 0.
+
+3 ranks, P2: abstract equilibrium, both players abstracted, true chance [game_rq3.csv @ 668b8209ced3]
+-----------------------------------------------------------------------------------------------------
+seat 0 / seat 1 / mean: FULL 0.0 / 0.0 / 0.0; J.Q.K 363.5 / 280.8 / 322.2; JQ.K 272.2 / 217.6 / 244.9; J.QK 440.6 / 303.5 / 372.0; JQK 743.2 / 459.9 / 601.6
+seat0: refinement pairs where the finer abstraction is more exploitable by more than 1 mb/h: 1 of 9: J.Q.K over JQ.K by 91.4
+seat1: refinement pairs where the finer abstraction is more exploitable by more than 1 mb/h: 1 of 9: J.Q.K over JQ.K by 63.3
+mean: refinement pairs where the finer abstraction is more exploitable by more than 1 mb/h: 1 of 9: J.Q.K over JQ.K by 77.3
+
+3 ranks, P3 and P4: sampled chance, both players abstracted [game_rq3.csv @ 668b8209ced3]
+-----------------------------------------------------------------------------------------
+FULL: T=10 667.0 [424.4, 1156.8]; T=30 407.2 [201.1, 641.4]; T=100 212.9 [103.1, 334.1]; T=300 132.5 [77.6, 214.6]; T=1000 71.8 [37.6, 115.4]; T=3000 39.9 [23.0, 75.7]; T=10000 22.0 [10.0, 38.8]; T=30000 12.6 [6.9, 27.7]; T=100000 6.0 [3.3, 9.5]; true chance 0.0
+J.Q.K: T=10 676.0 [401.9, 1274.2]; T=30 439.8 [297.8, 591.9]; T=100 334.2 [236.4, 507.7]; T=300 298.8 [215.7, 448.1]; T=1000 278.5 [197.2, 366.1]; T=3000 281.6 [214.1, 339.5]; T=10000 298.5 [255.9, 346.0]; T=30000 309.8 [253.8, 336.2]; T=100000 315.3 [281.5, 334.5]; true chance 322.2
+JQ.K: T=10 670.4 [369.0, 987.9]; T=30 433.8 [238.3, 761.2]; T=100 318.2 [192.2, 440.2]; T=300 297.9 [207.7, 446.0]; T=1000 285.8 [164.6, 357.6]; T=3000 264.1 [231.8, 339.3]; T=10000 254.2 [232.9, 265.3]; T=30000 250.2 [239.8, 257.7]; T=100000 248.8 [243.3, 254.6]; true chance 244.9
+J.QK: T=10 697.2 [347.8, 1171.9]; T=30 477.4 [312.3, 730.1]; T=100 397.2 [306.3, 455.0]; T=300 396.1 [300.8, 473.8]; T=1000 383.6 [302.3, 439.7]; T=3000 368.2 [309.2, 407.8]; T=10000 367.6 [319.3, 400.4]; T=30000 376.3 [350.5, 394.8]; T=100000 369.8 [353.2, 385.6]; true chance 372.0
+JQK: T=10 770.1 [506.2, 1045.0]; T=30 639.2 [396.9, 852.5]; T=100 563.9 [405.4, 673.0]; T=300 537.6 [400.3, 696.8]; T=1000 555.1 [426.3, 642.0]; T=3000 594.0 [549.5, 613.7]; T=10000 599.3 [546.4, 619.0]; T=30000 599.1 [587.8, 610.8]; T=100000 598.9 [587.8, 610.2]; true chance 601.6
+T=10: best FULL (144 information sets) at 667.0; FULL 667.0; FULL minus the best coarser one (JQ.K) -3.4, coarser ahead on 10 of 20 seeds
+T=30: best FULL (144 information sets) at 407.2; FULL 407.2; FULL minus the best coarser one (JQ.K) -26.7, coarser ahead on 9 of 20 seeds
+T=100: best FULL (144 information sets) at 212.9; FULL 212.9; FULL minus the best coarser one (JQ.K) -105.3, coarser ahead on 1 of 20 seeds
+T=300: best FULL (144 information sets) at 132.5; FULL 132.5; FULL minus the best coarser one (JQ.K) -165.4, coarser ahead on 0 of 20 seeds
+T=1000: best FULL (144 information sets) at 71.8; FULL 71.8; FULL minus the best coarser one (J.Q.K) -206.7, coarser ahead on 0 of 20 seeds
+T=3000: best FULL (144 information sets) at 39.9; FULL 39.9; FULL minus the best coarser one (JQ.K) -224.2, coarser ahead on 0 of 20 seeds
+T=10000: best FULL (144 information sets) at 22.0; FULL 22.0; FULL minus the best coarser one (JQ.K) -232.2, coarser ahead on 0 of 20 seeds
+T=30000: best FULL (144 information sets) at 12.6; FULL 12.6; FULL minus the best coarser one (JQ.K) -237.7, coarser ahead on 0 of 20 seeds
+T=100000: best FULL (144 information sets) at 6.0; FULL 6.0; FULL minus the best coarser one (JQ.K) -242.8, coarser ahead on 0 of 20 seeds
+Information sets of the best abstraction by T: [144, 144, 144, 144, 144, 144, 144, 144, 144]; non-decreasing in T: True. Smallest T at which FULL is the best: 10.
+At T=100000 each abstraction is within 6.9 mb/h of its true-chance value (largest gap: J.Q.K).
+Refinement pairs that are non-monotone under true chance (mean of seats): 1; of these, still non-monotone at T=100000: 1.
+
+3 ranks, P5: does the best-representable measure rank abstractions as realised? [game_rq3.csv @ 668b8209ced3]
+-------------------------------------------------------------------------------------------------------------
+Spearman rank correlation over the 5 abstractions between best-representable and realised exploitability (mean of seats): T=10 +0.90; T=30 +0.90; T=100 +0.90; T=300 +0.90; T=1000 +1.00; T=3000 +0.90; T=10000 +0.90; T=30000 +0.90; T=100000 +0.90; true chance +0.90
+
+3 ranks: convergence check [game_rq3.csv @ 668b8209ced3]
+--------------------------------------------------------
+T=1000, every abstraction and seed, [4000] against [2000] iterations: the mean over seeds moves by at most 1.48 mb/h (J.Q.K); a single solve by at most 20.99 mb/h, median 0.175.
+
+8 ranks, P1: the best a strategy in the abstraction can do (opponent not abstracted) [game_rq3.csv @ 668b8209ced3]
+------------------------------------------------------------------------------------------------------------------
+seat 0 / seat 1 / mean: FULL 0.0 / 0.0 / 0.0; k=8 34.3 / 40.5 / 37.4; k=7 44.6 / 53.1 / 48.9; k=6 39.3 / 47.1 / 43.2; k=5 39.6 / 47.7 / 43.7; k=4 49.4 / 58.8 / 54.1; k=3 66.5 / 90.7 / 78.6; k=2 119.8 / 157.0 / 138.4; k=1 396.4 / 457.2 / 426.8
+Refinement pairs (finer, coarser): 30. Pairs where the finer one is worse by more than 0.5 mb/h in either seat: 0.
+
+8 ranks, P2: abstract equilibrium, both players abstracted, true chance [game_rq3.csv @ 668b8209ced3]
+-----------------------------------------------------------------------------------------------------
+seat 0 / seat 1 / mean: FULL 0.0 / 0.0 / 0.0; k=8 122.3 / 107.0 / 114.7; k=7 114.5 / 99.7 / 107.1; k=6 85.6 / 99.1 / 92.4; k=5 85.7 / 99.1 / 92.4; k=4 93.6 / 112.6 / 103.1; k=3 140.4 / 139.8 / 140.1; k=2 253.5 / 260.3 / 256.9; k=1 781.0 / 689.9 / 735.5
+seat0: refinement pairs where the finer abstraction is more exploitable by more than 1 mb/h: 5 of 30: k=8 over k=7 by 7.8; k=8 over k=6 by 36.7; k=8 over k=5 by 36.6; k=8 over k=4 by 28.7; k=7 over k=4 by 20.9
+seat1: refinement pairs where the finer abstraction is more exploitable by more than 1 mb/h: 3 of 30: k=8 over k=7 by 7.2; k=8 over k=6 by 7.9; k=8 over k=5 by 7.9
+mean: refinement pairs where the finer abstraction is more exploitable by more than 1 mb/h: 5 of 30: k=8 over k=7 by 7.5; k=8 over k=6 by 22.3; k=8 over k=5 by 22.3; k=8 over k=4 by 11.6; k=7 over k=4 by 4.0
+
+8 ranks, P3 and P4: sampled chance, both players abstracted [game_rq3.csv @ 668b8209ced3]
+-----------------------------------------------------------------------------------------
+FULL: T=10 904.5 [839.5, 1015.4]; T=30 712.9 [596.0, 1052.8]; T=100 385.5 [319.5, 509.3]; T=300 210.7 [156.9, 246.1]; T=1000 98.5 [79.5, 116.6]; T=3000 58.0 [49.2, 70.3]; T=10000 32.9 [28.1, 41.3]; T=30000 18.7 [12.8, 23.6]; T=100000 10.3 [7.8, 12.6]; true chance 0.0
+k=8: T=10 604.9 [459.2, 771.7]; T=30 378.5 [234.7, 789.6]; T=100 213.3 [145.9, 319.3]; T=300 149.0 [107.4, 207.3]; T=1000 112.9 [83.0, 146.7]; T=3000 101.9 [81.7, 123.8]; T=10000 104.7 [89.3, 118.3]; T=30000 106.9 [89.8, 122.6]; T=100000 110.6 [101.8, 124.9]; true chance 114.7
+k=7: T=10 592.8 [375.0, 832.2]; T=30 391.1 [198.9, 802.7]; T=100 198.2 [128.0, 301.3]; T=300 144.0 [118.0, 179.7]; T=1000 112.5 [88.6, 138.7]; T=3000 106.2 [89.5, 124.4]; T=10000 105.3 [91.6, 125.6]; T=30000 105.9 [95.8, 123.4]; T=100000 105.5 [96.4, 117.6]; true chance 107.1
+k=6: T=10 555.1 [365.1, 771.9]; T=30 369.3 [221.0, 906.3]; T=100 205.4 [117.6, 359.0]; T=300 135.9 [111.0, 163.2]; T=1000 106.9 [87.5, 122.9]; T=3000 93.8 [77.3, 113.6]; T=10000 91.8 [86.5, 100.9]; T=30000 94.0 [84.3, 103.3]; T=100000 93.0 [87.1, 99.1]; true chance 92.4
+k=5: T=10 569.8 [273.4, 861.1]; T=30 343.2 [189.5, 742.9]; T=100 204.8 [129.1, 330.3]; T=300 139.5 [107.2, 167.8]; T=1000 107.3 [88.4, 130.7]; T=3000 95.0 [80.6, 119.5]; T=10000 93.9 [83.4, 102.2]; T=30000 94.1 [87.4, 106.9]; T=100000 92.6 [86.1, 98.6]; true chance 92.4
+k=4: T=10 553.0 [323.5, 817.4]; T=30 336.0 [154.6, 737.0]; T=100 211.4 [99.6, 404.7]; T=300 145.4 [115.5, 206.8]; T=1000 120.7 [103.2, 149.8]; T=3000 115.7 [100.9, 135.4]; T=10000 112.0 [92.8, 133.8]; T=30000 112.8 [93.6, 126.1]; T=100000 111.5 [101.0, 119.7]; true chance 103.1
+k=3: T=10 534.8 [280.8, 803.3]; T=30 399.2 [175.3, 920.1]; T=100 239.9 [156.8, 368.3]; T=300 186.6 [130.1, 250.7]; T=1000 150.0 [124.8, 179.1]; T=3000 147.0 [128.3, 168.1]; T=10000 140.6 [130.6, 151.2]; T=30000 137.9 [130.3, 147.0]; T=100000 137.3 [132.9, 146.8]; true chance 140.1
+k=2: T=10 520.2 [309.6, 1186.9]; T=30 435.2 [294.2, 731.4]; T=100 300.6 [239.4, 387.2]; T=300 276.4 [230.5, 353.8]; T=1000 256.5 [233.4, 290.8]; T=3000 254.5 [245.2, 262.1]; T=10000 258.0 [251.3, 268.5]; T=30000 257.5 [250.9, 264.3]; T=100000 257.8 [252.7, 263.0]; true chance 256.9
+k=1: T=10 947.3 [738.7, 1354.3]; T=30 915.8 [740.3, 1108.9]; T=100 889.0 [739.3, 1112.8]; T=300 857.3 [732.8, 1105.9]; T=1000 779.8 [724.8, 988.1]; T=3000 769.7 [724.0, 867.0]; T=10000 746.5 [727.1, 844.5]; T=30000 772.7 [725.3, 853.2]; T=100000 734.9 [724.9, 782.1]; true chance 735.5
+T=10: best k=2 (66 information sets) at 520.2; FULL 904.5; FULL minus the best coarser one (k=2) +384.3, coarser ahead on 18 of 20 seeds
+T=30: best k=4 (132 information sets) at 336.0; FULL 712.9; FULL minus the best coarser one (k=4) +376.9, coarser ahead on 20 of 20 seeds
+T=100: best k=7 (231 information sets) at 198.2; FULL 385.5; FULL minus the best coarser one (k=7) +187.3, coarser ahead on 20 of 20 seeds
+T=300: best k=6 (198 information sets) at 135.9; FULL 210.7; FULL minus the best coarser one (k=6) +74.8, coarser ahead on 20 of 20 seeds
+T=1000: best FULL (984 information sets) at 98.5; FULL 98.5; FULL minus the best coarser one (k=6) -8.4, coarser ahead on 3 of 20 seeds
+T=3000: best FULL (984 information sets) at 58.0; FULL 58.0; FULL minus the best coarser one (k=6) -35.8, coarser ahead on 0 of 20 seeds
+T=10000: best FULL (984 information sets) at 32.9; FULL 32.9; FULL minus the best coarser one (k=6) -58.8, coarser ahead on 0 of 20 seeds
+T=30000: best FULL (984 information sets) at 18.7; FULL 18.7; FULL minus the best coarser one (k=6) -75.3, coarser ahead on 0 of 20 seeds
+T=100000: best FULL (984 information sets) at 10.3; FULL 10.3; FULL minus the best coarser one (k=5) -82.3, coarser ahead on 0 of 20 seeds
+Information sets of the best abstraction by T: [66, 132, 231, 198, 984, 984, 984, 984, 984]; non-decreasing in T: False. Smallest T at which FULL is the best: 1000.
+At T=100000 each abstraction is within 10.2 mb/h of its true-chance value (largest gap: FULL).
+Refinement pairs that are non-monotone under true chance (mean of seats): 5; of these, still non-monotone at T=100000: 3.
+
+8 ranks, P5: does the best-representable measure rank abstractions as realised? [game_rq3.csv @ 668b8209ced3]
+-------------------------------------------------------------------------------------------------------------
+Spearman rank correlation over the 9 abstractions between best-representable and realised exploitability (mean of seats): T=10 -0.33; T=30 +0.30; T=100 +0.30; T=300 +0.48; T=1000 +0.90; T=3000 +0.95; T=10000 +0.95; T=30000 +0.90; T=100000 +0.88; true chance +0.82
+
+8 ranks: convergence check [game_rq3.csv @ 668b8209ced3]
+--------------------------------------------------------
+T=1000, every abstraction and seed, [4000] against [2000] iterations: the mean over seeds moves by at most 0.77 mb/h (k=6); a single solve by at most 7.74 mb/h, median 0.175.

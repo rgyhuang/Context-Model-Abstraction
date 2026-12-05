@@ -445,12 +445,13 @@ def fig_sizes(out: Path, tables: dict) -> None:
         ax.set_xticks(pos)
         ax.set_xticklabels([f"{n}\n{int(conv.loc[n, 'infosets'])}" for n in names], fontsize=10.5)
         ax.set_yscale("symlog", linthresh=10)
-        ax.set_ylim(bottom=0)
+        ax.set_ylim(0, 1.6 * max(float(np.max(y.to_numpy())) for _, y, _, _, _ in series))
         ax.set_xlabel("abstraction, coarsest to finest (information sets per player)")
         ax.set_title(f"Leduc hold'em, {ranks} ranks")
     axes[0][0].set_ylabel("exploitability in the true game (mb/h)")
-    axes[0][-1].legend(loc="upper right")
-    fig.tight_layout()
+    handles, labels = axes[0][-1].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.11, 1, 1))
     S.save(fig, out, "game_sizes", pd.DataFrame(rows))
 
 
