@@ -5,6 +5,7 @@
 | `proposal.tex` | The approved proposal (Oct 9, 2026). Treat it as read-only: it is the record of what was proposed. Plan changes go in the root `CLAUDE.md` and `progress.md` |
 | `progress.md` | The running log. Read it at the start of every session and update it at the end (root CLAUDE.md) |
 | `results.md` | One paragraph per research question, written 2026-11-13 at the results freeze. Its numbers are in `results/slides/numbers.txt` |
+| `formal-section.md` | Written 2026-12-05 for the write-up: coding as a zero-sum game against nature, and the decomposition of an abstraction's cost. Its statements are checked in `harness/tests/test_formal.py`; change the two together |
 | `presentation-outline.md` | The Nov 23 talk, slide by slide: the title, the text for the slide, the figure in `results/slides/`, and what to say. Its numbers are in `results/slides/numbers.txt`; the few that are not say where they come from |
 
 The draft deck and the script with background notes are not files here: they are private claude.ai artifacts, linked at the top of `presentation-outline.md` and under "Status (2026-11-16)" in `progress.md`. To change one, read it through its link and update it in place; don't create a second copy.
