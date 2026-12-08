@@ -49,7 +49,7 @@ docs/            proposal.tex, progress.md, results.md, formal-section.md, write
 
 ## Commands
 - Rust: `cargo build --release --manifest-path ctc/Cargo.toml` and `cargo test --manifest-path ctc/Cargo.toml`. Run `cargo fmt` and `cargo clippy` before committing.
-- Python: `python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt` (numpy, scipy, pandas, matplotlib, pot, open_spiel, pytest). Tests: `.venv/bin/python -m pytest harness/tests -q`
+- Python: `python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt` (numpy, scipy, pandas, matplotlib, pot, open_spiel, pyppmd, pytest). Tests: `.venv/bin/python -m pytest harness/tests -q`
 - Data: `scripts/get_data.sh` downloads into `data/`:
   - Calgary corpus: https://corpus.canterbury.ac.nz/resources/calgary.tar.gz. The tarball holds 18 files; delete `paper3`–`paper6` to get the standard 14 (bib book1 book2 geo news obj1 obj2 paper1 paper2 pic progc progl progp trans).
   - Canterbury corpus, 11 files: https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz (alice29.txt asyoulik.txt cp.html fields.c grammar.lsp kennedy.xls lcet10.txt plrabn12.txt ptt5 sum xargs.1). `ptt5` is byte-identical to Calgary's `pic`: run it, but average over the 24 distinct files.
@@ -64,6 +64,7 @@ docs/            proposal.tex, progress.md, results.md, formal-section.md, write
   - SPEC: `none`, `none-frozen`, `depth:d`, `prune-count:m`, `prune-greedy:n`, `hash:K`, `random:k`, `group:FILE.tsv` (lines: context hex, group id; applied at the split, the file must list exactly the prefix's order-D contexts). Suffix `+grow` (e.g. `group:FILE.tsv+grow`, also valid on `random:k`) lets order-D contexts first seen after the split get their own tables, as in `none`; this is the RQ3 comparison against `none`. Suffix `+partial` (`group:` only, combines with `+grow`; see Model) lets the file omit prefix contexts, which are dropped; a dropped context seen again after the split counts as new under `+grow`, since a pruned context leaves no record.
 - Grid: `.venv/bin/python -m harness.grid configs/NAME.toml` writes `results/NAME.csv`. Plots: `.venv/bin/python -m harness.plot results/NAME.csv`
 - Slides: `.venv/bin/python -m harness.slides` writes the talk's figures and `numbers.txt` into `results/slides/` from the committed CSVs. A number quoted in `docs/presentation-outline.md` or `docs/results.md` should be in that file
+- Reference (post-freeze, a sanity check only): `.venv/bin/python -m harness.reference` writes `results/post_reference.csv` and `results/post_reference_numbers.txt`, the **whole-file** size of `ctc --reduce none` at D = 5 and 4 next to bzip2, xz, gzip and PPMd on the 24 distinct files (it refuses a dirty tree). Not held-out bpb; keep it out of the results
 - Game: `.venv/bin/python -m harness.game_rq3 run` writes `results/game_rq3.csv` (2,850 CFR+ solves, about 12 minutes on 13 processes; it refuses a dirty tree), and `.venv/bin/python -m harness.game_rq3 report` writes the figures and `numbers.txt` into `results/game/` from that CSV
 
 ## Model (the same for every experiment)
