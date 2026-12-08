@@ -127,7 +127,26 @@ One compressor, written in Rust, is used throughout and was kept fixed. It model
 \[
   p_s(x) = \frac{n_s(x) + u_s\,p_{s'}(x)}{N_s + u_s}.
 \]
-The model predicts, the coder codes, and then the counts of every order are updated. The range coder quantizes probabilities to 16 bits, and that floor is part of the model, so the code length that the evaluation reports is the one the coder pays. Every compressed file is decoded and compared with its input. For files over 50\,KB the real compressed size is within 0.14\% of the model's code length. As a point of reference, all of \file{book1} compresses to 2.375 bits per byte at $D=5$. The compressor is a test bed and is not tuned. Every method below changes only which statistics of the longest order are kept.
+The model predicts, the coder codes, and then the counts of every order are updated. The range coder quantizes probabilities to 16 bits, and that floor is part of the model, so the code length that the evaluation reports is the one the coder pays. Every compressed file is decoded and compared with its input. For files over 50\,KB the real compressed size is within 0.14\% of the model's code length. The compressor is a test bed and is not tuned. Every method below changes only which statistics of the longest order are kept.
+
+Table~\ref{tab:ref}, a sanity check added after the freeze, sets the compressor beside four standard compressors on whole files; its numbers are not comparable with the held-out bits per byte reported everywhere else. On text the compressor is level with bzip2, and on the binary files taken together all four are ahead of it, gzip included. PPMd at order 5 is smaller than it on every one of the 24 files.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{This compressor}} & & & & \\
+\cmidrule(lr){2-3}
+\textbf{Files} & $D=5$ & $D=4$ & \textbf{bzip2} & \textbf{xz} & \textbf{gzip} & \textbf{PPMd} \\
+\midrule
+Text (18 files) & 2.248 & 2.223 & 2.258 & 2.459 & 2.895 & 2.038 \\
+Binary (6 files) & 1.970 & 1.975 & 1.382 & 0.923 & 1.770 & 1.325 \\
+\bottomrule
+\end{tabular}
+\caption{Post-freeze sanity check: \emph{whole-file} bits per byte, not held-out bits per byte. Every compressor codes each whole file from an empty model, and sizes include each format's header. Total bits over total bytes. bzip2 at level 9, xz at preset 9e and gzip at level 9, through Python's standard library; PPMd variant I at order 5 with 256\,MB, which does not bind.}
+\label{tab:ref}
+\end{table}
 
 \subsection{Reducing the top order}
 
@@ -154,7 +173,7 @@ The \emph{hindsight loss} of a reduction is the number of bits it loses on the f
 
 Before any grouping result existed, $D=5$ was fixed as the primary order and $D=4$ as a secondary one. The baseline runs had shown that at $D=5$ the top order is close to useless on files this small: the depth limit 4 beats the unbounded model on 14 of 24 files. At $D=4$ the top order carries information. Both orders are reported.
 
-Three choices were made after the first grouping results and are not pre-registered: the escape count above, the default $\alpha$ of the adaptive merge cost (Section~\ref{sec:methods}), and a control that prunes rare contexts before grouping. The first grid, run with the stock blend, is kept and compared in Section~\ref{sec:rq3}. Results were frozen on November 13. Experiments run after that date are marked \emph{post-freeze} where they appear. They are Section~\ref{sec:why}, the breakdown of \file{kennedy.xls} in Section~\ref{sec:binary}, the per-file tests, and Section~\ref{sec:game}.
+Three choices were made after the first grouping results and are not pre-registered: the escape count above, the default $\alpha$ of the adaptive merge cost (Section~\ref{sec:methods}), and a control that prunes rare contexts before grouping. The first grid, run with the stock blend, is kept and compared in Section~\ref{sec:rq3}. Results were frozen on November 13. Experiments run after that date are marked \emph{post-freeze} where they appear. They are Table~\ref{tab:ref}, Section~\ref{sec:why}, the breakdown of \file{kennedy.xls} in Section~\ref{sec:binary}, the per-file tests, and Section~\ref{sec:game}.
 
 %----------------------------------------------------------------------
 \section{Grouping methods}
@@ -683,7 +702,7 @@ In \emph{Advances in Neural Information Processing Systems (NeurIPS)} 20, pages 
 \section{Where each number comes from}
 \label{app:repro}
 
-Every result in this report was written by committed code to a file in the repository's \file{results/} directory, and each results row records the commit that produced it. The only numbers from outside the project are the benchmark figures of Section~\ref{sec:related}, which are computed from the byte counts on the cited benchmark page. Table~\ref{tab:files} maps the sections to those files. The compressor is in \file{ctc/} (Rust) and the clustering, the experiment runners and the Leduc solver are in \file{harness/} (Python). At the time of writing the test suites have 59 Rust tests and 538 Python tests. They include round trips on every corpus file, a check that nothing used to code a byte depends on later bytes, an independent reference implementation of the model, and the checks of Sections~\ref{sec:theory} and~\ref{sec:game}.
+Every result in this report was written by committed code to a file in the repository's \file{results/} directory, and each results row records the commit that produced it. The only numbers from outside the project are the benchmark figures of Section~\ref{sec:related}, which are computed from the byte counts on the cited benchmark page. Table~\ref{tab:files} maps the sections to those files. The compressor is in \file{ctc/} (Rust) and the clustering, the experiment runners and the Leduc solver are in \file{harness/} (Python). At the time of writing the test suites have 59 Rust tests and 579 Python tests. They include round trips on every corpus file, a check that nothing used to code a byte depends on later bytes, an independent reference implementation of the model, and the checks of Sections~\ref{sec:theory} and~\ref{sec:game}.
 
 \begin{table}[H]
 \centering
@@ -693,6 +712,7 @@ Every result in this report was written by committed code to a file in the repos
 \textbf{Where} & \textbf{File under \texttt{results/}} \\
 \midrule
 Sections~\ref{sec:setup}, \ref{sec:rq1}, \ref{sec:rq2}, \ref{sec:rq3}; Figures~\ref{fig:rq1}, \ref{fig:rq2}, \ref{fig:rq3}; Table~\ref{tab:text} (frozen November 13) & \file{slides/numbers.txt}, from the grids \file{m3\_*.csv} and \file{m4\_*.csv}; \file{m1\_check.csv}; \file{plots/m3\_d4\_agg.csv} \\
+Section~\ref{sec:setup}, Table~\ref{tab:ref}, the whole-file sanity check (post-freeze) & \file{post\_reference\_numbers.txt}, from \file{post\_reference.csv} \\
 Section~\ref{sec:why}, Figure~\ref{fig:recall}, the per-file tests (post-freeze) & \file{post\_freeze/numbers.txt}, from \file{post\_parent\_*.csv} and \file{post\_recall\_*.csv} \\
 Section~\ref{sec:binary}, the breakdown of \file{kennedy.xls} (post-freeze) & \file{post\_kennedy\_numbers.txt} \\
 Section~\ref{sec:theory}, the calibration and the worked examples & \file{m2\_calibration\_summary.csv}; \file{harness/tests/test\_formal.py} \\
