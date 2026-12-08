@@ -1,6 +1,7 @@
 % 15-888 Computational Game Solving (Fall 2026) -- Final project report
 % Compile from docs/:  latexmk -pdf writeup.tex
-% Every number is from a committed results file; Appendix A lists them.
+% Every result is from a committed results file; Appendix A lists them.
+% The benchmark figures in the related-work section are from the cited external page.
 \documentclass[11pt]{article}
 
 \usepackage[letterpaper,margin=1in]{geometry}
@@ -51,11 +52,11 @@ A context-model compressor in the PPM family keeps next-byte counts for every co
 %----------------------------------------------------------------------
 \section{Introduction}
 
-Context-model compressors such as PPM \citep{cleary1984} and CTW \citep{willems1995} predict each byte from the bytes just before it, called its context. An arithmetic coder turns each prediction into bits: a byte predicted with probability $p$ costs $-\log_2 p$ bits. The model keeps next-byte counts for every context it has seen up to some length $D$, so its memory grows with the input. Practical compressors bound it with simple rules \citep{mahoney2013}. They use shorter contexts, they prune contexts so that those fall back on a shorter one \citep{bartlett2010}, or they hash contexts into a fixed table and let unrelated ones collide. None of these merges two contexts because the two predict similar things.
+Context-model compressors such as PPM \citep{cleary1984} and CTW \citep{willems1995} predict each byte from the bytes just before it, called its context. An arithmetic coder turns each prediction into bits: a byte predicted with probability $p$ costs $-\log_2 p$ bits. The model keeps next-byte counts for every context it has seen up to some length $D$, so its memory grows with the input. Practical compressors bound it with simple rules \citep{mahoney2013}. They use shorter contexts, they prune contexts so that those fall back on a shorter one \citep{bartlett2010}, or they hash contexts into a fixed table and let unrelated ones collide. None of these simple rules merges two contexts because the two predict similar things, although the idea itself has precedents (Section~\ref{sec:related}).
 
 Solvers for large imperfect-information games have the same problem and a different remedy. A poker solver cannot store a strategy for every information set, so it groups information sets that are strategically similar, wherever they sit in the game tree, and lets each group share one strategy \citep{sandholm2015}. This project asks whether that remedy works for compression. A context is an information set of the coder: it is the set of histories that the model does not tell apart. Letting contexts with similar next-byte statistics share one count table is an information abstraction of the coder's problem.
 
-I asked three questions.
+The project asks three questions.
 
 \begin{enumerate}[label=RQ\arabic*., leftmargin=*, align=left]
   \item At equal memory, does grouping similar contexts compress better than depth limits, pruning or hashing?
@@ -67,15 +68,29 @@ The answer to RQ1 is no on text. Grouping by similarity is far better than shari
 
 For RQ2, four distances tie, and nothing specific to poker abstraction separates itself from $L_1$ or $L_2$. Which contexts are allowed to share a table matters more than how their similarity is measured.
 
-For RQ3, grouping with no memory limit improves 8 of 24 files, which is fewer than a plain depth limit improves. The interesting part is the reason a coarser model can win at all. In game abstraction, a finer abstraction can be worse because of the equilibrium that the solver selects \citep{waugh2009}. The compressor has no opponent, so that cannot be the cause here. Section~\ref{sec:theory} writes the cost of an abstraction as an approximation term plus a regret term and shows that only the second can favor a coarser abstraction. Section~\ref{sec:game} then tests the distinction in a game that has both effects, Leduc hold'em solved with CFR+.
+For RQ3, grouping with no memory limit improves 8 of 24 files, which is fewer than a plain depth limit improves. The more informative question is why a coarser model can win at all. In game abstraction, a finer abstraction can be worse because of the equilibrium that the solver selects \citep{waugh2009}. The compressor has no opponent, so that cannot be the cause here. Section~\ref{sec:theory} writes the cost of an abstraction as an approximation term plus a regret term and shows that only the second can favor a coarser abstraction. Section~\ref{sec:game} then tests the distinction in a game that has both effects, Leduc hold'em solved with CFR+.
 
-Two things differ from the proposal. The proposal planned to regroup contexts online inside the encoder. Everything here builds the abstraction once, at the midpoint of the file, from the first half, and measures it on the second half. The Leduc experiment was not in the proposal; I added it late so that the report would test its main claim in a game that is actually solved. AI tools were used heavily in this project, and Section~\ref{sec:ai} says how.
+Two things differ from the proposal. The proposal planned to regroup contexts online inside the encoder. Everything here builds the abstraction once, at the midpoint of the file, from the first half, and measures it on the second half. The Leduc experiment was not in the proposal. It was added late so that the report's main claim is tested in a game that is actually solved. AI tools were used heavily in this project, and Section~\ref{sec:ai} says how.
+
+%----------------------------------------------------------------------
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Where context models stand.} PPM dates from 1984 and CTW from 1995, and neither is the state of the art. On the Large Text Compression Benchmark \citep{ltcb}, PPMd (variant J, with 256\,MB of memory) compresses the $10^9$-byte file \file{enwik9} to 1.47 bits per byte and the reference CTW implementation to 1.70. The context-mixing compressor cmix reaches 0.86 and the Transformer-based NNCP 0.85. The best entry of the PPM family reaches 1.02 and uses 13\,GB of memory to do so, which shows how much these models depend on the memory they are given. Large language models, used as predictors for an arithmetic coder, are strong general-purpose compressors \citep{deletang2024}. Count-based context models remain in use where speed and memory matter: PPMd is one of the methods of the 7z archive format \citep{mahoney2013}. They are also the setting in which the statistics kept for a context can be inspected and counted in bytes, which is why one is used here. The compressor in this report is a test bed for abstraction methods, and no claim is made about its compression performance.
+
+\paragraph{Sharing statistics among contexts.} Letting several contexts share one set of statistics is not a new idea. Context quantization in image coding merges conditioning contexts so as to minimize code length \citep{forchhammer2007}. In statistics, sparse Markov chains \citep{jaaskinen2014,xiong2016} and partition Markov models \citep{garcia2017} partition the contexts of a fixed-order chain into classes that share one conditional distribution, with no tree structure imposed. That is the partition studied here at the top order. Those models choose the partition by Bayesian clustering or by the Bayesian information criterion, and they are evaluated on DNA, protein and web-navigation sequences. Inside compressors, the indirect context models of PAQ map each context to a bit history, and one adaptive prediction is shared by all contexts with the same history. Secondary escape estimation in PPMZ and PPMd estimates the escape probability of a context from other contexts with similar counts \citep{mahoney2013,shkarin2002}. Class-based $n$-gram models merge words and not contexts \citep{brown1992}. What this report adds is narrower than the idea. It builds the partition with the tools of game abstraction, compares it at equal memory with pruning and hashing on byte-level text under a model that blends each context with its parent, and finds that grouping loses to pruning there.
+
+\paragraph{Pruning and estimation.} Pruning by the relative entropy to the backed-off model is the standard way to shrink $n$-gram language models \citep{stolcke1998}. \citet{bartlett2010} delete whole leaf contexts by the likelihood they lose, which is the form used here. The estimator used here is an old one. Its escape rule is method C of the PPM literature \citep{moffat1990}, known in language modelling as Witten--Bell smoothing \citep{witten1991}. Later estimators are better. In the comparison of \citet{chen1999} on word $n$-grams, a variant of Kneser--Ney smoothing outperformed every other method evaluated. PPMd refines PPM's escape estimates with a secondary model \citep{shkarin2002,mahoney2013}, and a compressor built on a hierarchical Pitman--Yor model outperforms several PPM variants \citep{gasthaus2010}. Section~\ref{sec:limits} returns to what this means for the conclusions. For sparse counts over a large alphabet, \citet{hutter2013} derives a Dirichlet-type estimator whose prior mass adapts to the number of distinct symbols seen, so that symbols which never occur cost nothing. The small $\alpha$ of Section~\ref{sec:methods} is a fixed choice in the same direction.
+
+\paragraph{Abstraction in games.} The abstraction methods used here are those of the course and date from 2007 to 2016. Two things have happened since. First, some solvers need no abstraction: Deep CFR replaces it with a neural network trained to approximate CFR in the full game \citep{brown2019deep}. Information abstraction was nevertheless still part of Pluribus \citep{brown2019pluribus}, and recent work still describes clustering as the state of practice for large poker games while proposing learned embeddings in place of hard clusters \citep{fu2026}. Second, hand abstraction has moved toward recall. \citet{fu2024} attribute the main loss of current imperfect-recall hand abstractions to the history they discard, and they add it back. The finding of Section~\ref{sec:rq2}, that which contexts may share a table matters more than the distance between them, points the same way. Compression has seen the parallel shift from tables of counts to learned predictors, and this report studies the tabular case in both fields.
+
+Two further lines bear on Section~\ref{sec:game}. Algorithms exist that start from a coarse imperfect-recall abstraction and refine it during solving, with reduced memory as their aim \citep{cermak2017}. A game that is known only through sampled outcomes is an empirical game, and finite-sample guarantees for equilibria learned from such games are available \citep{areyan2019}.
 
 %----------------------------------------------------------------------
 \section{From game abstraction to context grouping}
 \label{sec:analogy}
 
-At each step the coder announces a distribution over the next byte, the next byte arrives, and the coder pays $-\log_2$ of the probability it gave that byte. A model of order $D$ conditions only on the last $D$ bytes, so two histories that end in the same $D$ bytes lie in the same information set, and the coder's strategy assigns one distribution to each set. If the source were known, the best strategy at a context would be the conditional distribution of the next byte, and nothing would need solving. What is hard is storage. The number of contexts that occur grows with the file, which is the obstacle that forces abstraction in poker.
+At each step the coder announces a distribution over the next byte, the next byte arrives, and the coder pays $-\log_2$ of the probability it gave that byte. A model of order $D$ conditions only on the last $D$ bytes, so two histories that end in the same $D$ bytes lie in the same information set, and the coder's strategy assigns one distribution to each set. If the source were known, the best strategy at a context would be the conditional distribution of the next byte, and nothing would need solving. The difficulty is storage. The number of contexts that occur grows with the file, which is the obstacle that forces abstraction in poker.
 
 Every method in this project is a version of an idea from the abstraction lectures. Table~\ref{tab:map} lists them.
 
@@ -108,7 +123,7 @@ Two things differ from poker, and both matter for the results. There is no oppon
 
 \subsection{The compressor}
 
-One compressor, written in Rust, is used throughout and was kept fixed. It models bytes with contexts of order 0 to $D$ over a uniform base distribution and blends the orders by the Witten--Bell rule \citep{witten1991}, which is PPM's method C without exclusions. Let context $s$ have counts $n_s(x)$, total $N_s$ and $u_s$ distinct symbols, and let $s'$ be its parent, $s$ without its oldest byte. Then
+One compressor, written in Rust, is used throughout and was kept fixed. It models bytes with contexts of order 0 to $D$ over a uniform base distribution and blends the orders with the escape rule known as method C in the PPM literature \citep{moffat1990} and as Witten--Bell smoothing in language modelling \citep{witten1991}, without exclusions. Let context $s$ have counts $n_s(x)$, total $N_s$ and $u_s$ distinct symbols, and let $s'$ be its parent, $s$ without its oldest byte. Then
 \[
   p_s(x) = \frac{n_s(x) + u_s\,p_{s'}(x)}{N_s + u_s}.
 \]
@@ -122,7 +137,7 @@ The baselines are these.
 \begin{itemize}
   \item \emph{The unbounded model} keeps every context and keeps adding them. \emph{The frozen model} keeps every first-half context and adds none.
   \item \emph{A depth limit} $d$ removes every order above $d$.
-  \item \emph{Count pruning} drops the contexts seen fewer than $m$ times. \emph{Greedy pruning} drops the $n$ contexts whose removal loses the fewest bits on the first half, $N_s\,\KL(\hat p_s \,\|\, \hat p_{s'})$, where $\hat p$ is an empirical distribution \citep{bartlett2010}.
+  \item \emph{Count pruning} drops the contexts seen fewer than $m$ times. \emph{Greedy pruning} drops the $n$ contexts whose removal loses the fewest bits on the first half, $N_s\,\KL(\hat p_s \,\|\, \hat p_{s'})$, where $\hat p$ is an empirical distribution \citep{stolcke1998,bartlett2010}.
   \item \emph{Hashing} keeps $K$ tables and sends each context to one of them, with no membership test.
   \item \emph{Random groups} assign the contexts to $k$ groups at random. This is the control for whether similarity matters.
 \end{itemize}
@@ -137,7 +152,7 @@ Memory is modeled, not measured. A count table with $m$ distinct symbols costs $
 
 The \emph{hindsight loss} of a reduction is the number of bits it loses on the first half under the best predictor that each table allows, which is the table's empirical distribution. For a grouping it is $\sum_g N_g H(\hat p_g) - \sum_s N_s H(\hat p_s)$. It measures the abstraction with the learner taken out, as CFR-BR measures an abstraction by the best strategy it can represent \citep{johanson2012,johanson2013}.
 
-Before any grouping result existed I fixed $D=5$ as the primary order and $D=4$ as a secondary one. The baseline runs had shown that at $D=5$ the top order is close to useless on files this small: the depth limit 4 beats the unbounded model on 14 of 24 files. At $D=4$ the top order carries information. I report both.
+Before any grouping result existed, $D=5$ was fixed as the primary order and $D=4$ as a secondary one. The baseline runs had shown that at $D=5$ the top order is close to useless on files this small: the depth limit 4 beats the unbounded model on 14 of 24 files. At $D=4$ the top order carries information. Both orders are reported.
 
 Three choices were made after the first grouping results and are not pre-registered: the escape count above, the default $\alpha$ of the adaptive merge cost (Section~\ref{sec:methods}), and a control that prunes rare contexts before grouping. The first grid, run with the stock blend, is kept and compared in Section~\ref{sec:rq3}. Results were frozen on November 13. Experiments run after that date are marked \emph{post-freeze} where they appear. They are Section~\ref{sec:why}, the breakdown of \file{kennedy.xls} in Section~\ref{sec:binary}, the per-file tests, and Section~\ref{sec:game}.
 
@@ -201,7 +216,7 @@ Hashing, half as many slots as contexts & 2.523 & 17.67 & 2.494 & 7.93 \\
 \label{tab:text}
 \end{table}
 
-Figure~\ref{fig:rq1} and Table~\ref{tab:text} show the main result. At $D=5$, grouping reaches 2.099 bpb at 14.0\,MB. Sharing tables blindly is much worse and costs more memory: random groups reach 2.236 at 18.2\,MB and hashing 2.523 at 17.7\,MB. So similarity is doing real work. Greedy pruning, however, sits between 2.053 and 2.059 everywhere from 12.0 to 14.5\,MB. At grouping's memory it is ahead by 0.044 bpb, and it is ahead of the control by 0.031.
+Figure~\ref{fig:rq1} and Table~\ref{tab:text} show the main result. At $D=5$, grouping reaches 2.099 bpb at 14.0\,MB. Sharing tables blindly is much worse and costs more memory: random groups reach 2.236 at 18.2\,MB and hashing 2.523 at 17.7\,MB. Similarity therefore matters. Greedy pruning, however, sits between 2.053 and 2.059 everywhere from 12.0 to 14.5\,MB. At grouping's memory it is ahead by 0.044 bpb, and it is ahead of the control by 0.031.
 
 No grouping gets under the depth limit at this order. The depth limit 4 costs 2.078 bpb at the 11.7\,MB floor, and the unbounded model costs 2.079 at 24.8\,MB. On files this small the order-5 level adds almost nothing, so the most a grouping can do is avoid harm. $D=4$ is the fairer test, because there the top order is informative: the depth limit 3 costs 2.265. Grouping lies between 2.115 and 2.142 from 6.1 to 7.2\,MB. That is well under the depth limit, but it uses 40 to 70\% more memory than the limit, and pruning at 6.1\,MB leads it by 0.042.
 
@@ -218,7 +233,7 @@ Three checks support the comparison with pruning.
 \subsection{Why pruning leads (post-freeze)}
 \label{sec:why}
 
-The first explanation considered was that pruning's criterion compares a context with the parent that the blend falls back on, while every grouping distance compares contexts only with each other. A merge cost measured against the parent tests this: a table's code length is taken with the parent's prediction as the prior mean. It changed almost nothing. At the same $k$ it moves bpb by between $-0.006$ and $0.000$ at $D=5$, and the gap to pruning stays where it was. The explanation was wrong.
+The first explanation considered was that pruning's criterion compares a context with the parent that the blend falls back on, while every grouping distance compares contexts only with each other. A merge cost measured against the parent tests this: a table's code length is taken with the parent's prediction as the prior mean. It changes almost nothing. At the same $k$ it moves bpb by between $-0.006$ and $0.000$ at $D=5$, and the gap to pruning stays where it was. The explanation is rejected.
 
 What helps is letting a group fall back to its members' parents when its table does not pay for itself. With that rule added, the best grouping point at $D=5$ moves from 2.094 to 2.067 bpb, and its gap to pruning at equal memory shrinks from $+0.033$ to $+0.013$. Allowing more recall helps further (Figure~\ref{fig:recall}). With buckets of the last two bytes ($L=2$), this variant reaches 2.057 at 13.9\,MB at $D=5$ and 2.099 at 6.0\,MB at $D=4$. In aggregate that is within 0.002 bpb of pruning's curve at both orders. Per file, it is level with pruning at $D=4$ (behind on 11 of 18 files; Wilcoxon signed-rank $p = 0.23$) and still slightly behind at $D=5$ (behind on 14 of 18; mean gap $+0.006$; $p = 0.002$).
 
@@ -236,7 +251,7 @@ The memory accounts point the same way. At $D=5$ the orders below 5 are 83 to 88
 \subsection{Binary files: one win, and where it comes from}
 \label{sec:binary}
 
-On the six binary files the aggregate favors grouping: 1.826 bpb against 1.841 for pruning's best at $D=5$, and 1.844 against 1.853 at $D=4$. This is one file. \file{kennedy.xls}, a spreadsheet, is 53\% of the binary bytes. On it, grouping holds between 1.890 and 1.900 bpb for any number of tables from 261 to 1{,}069, against 2.001 for the unbounded model, 1.967 for the best depth limit and 1.945 for pruning's best. On the other five files summed, grouping is at 1.752 and pruning at 1.724. Per file, grouping is ahead of pruning on \file{kennedy.xls} alone at $D=5$, and no binary comparison is statistically significant.
+On the six binary files the aggregate favors grouping: 1.826 bpb against 1.841 for pruning's best at $D=5$, and 1.844 against 1.853 at $D=4$. The difference is due to one file. \file{kennedy.xls}, a spreadsheet, is 53\% of the binary bytes. On it, grouping holds between 1.890 and 1.900 bpb for any number of tables from 261 to 1{,}069, against 2.001 for the unbounded model, 1.967 for the best depth limit and 1.945 for pruning's best. On the other five files summed, grouping is at 1.752 and pruning at 1.724. Per file, grouping is ahead of pruning on \file{kennedy.xls} alone at $D=5$, and no binary comparison is statistically significant.
 
 To see what the grouping had learned, the cost of every byte of the second half was recorded and the file's records were parsed (post-freeze). The file is 78{,}373 cell records of 13 bytes, stored row by row, 228 columns wide. One byte of each record is the column number. Its order-5 context is the record's length field and the row number, which is the same for every cell of a row. Within a row each column occurs once, so a table per row learns nothing that helps. Every method pays more than 8 bits for this byte.
 
@@ -258,7 +273,7 @@ So the win is real and stable, and it is not evidence that grouping finds struct
 \label{fig:rq2}
 \end{figure}
 
-Figure~\ref{fig:rq2} compares the distances under $k$-means at the same recall and size. At $k = \nd/2$ and $D=5$, $L_2$ gives 2.088 bpb, EMD on the learned tree 2.091, EMD on the hand-made tree 2.092 and $L_1$ 2.093. KL follows at 2.101, EMD in byte order at 2.121, and class mass at 2.221. At $D=4$ the same four lead, within 0.003 of each other. Across seeds the aggregate of the seeded distances moves by about 0.001, and $L_1$ and $L_2$ have a single seed, so I read the first four as tied. The learned tree is level with the hand-made one at this size and 0.008 to 0.014 behind it at $k = \nd/8$. Taking the ground distance from the data did not beat a hand-made tree, and neither tree beat having no ground distance at all.
+Figure~\ref{fig:rq2} compares the distances under $k$-means at the same recall and size. At $k = \nd/2$ and $D=5$, $L_2$ gives 2.088 bpb, EMD on the learned tree 2.091, EMD on the hand-made tree 2.092 and $L_1$ 2.093. KL follows at 2.101, EMD in byte order at 2.121, and class mass at 2.221. At $D=4$ the same four lead, within 0.003 of each other. Across seeds the aggregate of the seeded distances moves by about 0.001, and $L_1$ and $L_2$ have a single seed, so the first four are best read as tied. The learned tree is level with the hand-made one at this size and 0.008 to 0.014 behind it at $k = \nd/8$. Taking the ground distance from the data did not beat a hand-made tree, and neither tree beat having no ground distance at all.
 
 Which contexts may share a table moves the results more than the distance. At $k = \nd/32$ on text, agglomerative merging with no buckets gets 2.147 bpb where $k$-means inside last-byte buckets, which is pinned near one table per bucket, gets 2.287. The pre-pass alone gives 2.105, 2.094 and 2.086 bpb at $L = 0, 1, 2$. On \file{kennedy.xls}, agglomerative merging inside buckets gets 1.890 where $k$-means in the same buckets gets 1.934 at best and merging without buckets gets 1.998. For the adaptive merge cost, $\alpha = 1/256$ beats the Krichevsky--Trofimov value $1/2$ by 0.052 bpb at $D=5$ and 0.109 at $D=4$ on text. Section~\ref{sec:theory} returns to this. Pairwise clustering was the worst grouping that worked.
 
@@ -340,9 +355,9 @@ Two consequences follow.
 
 \emph{Coarser can beat finer, and the effect fades with data.} By Proposition 3 a merge trades approximation for regret. By Proposition 4 the regret that a merge can save grows like $\log N$. The approximation that it adds is $N_g$ times a Jensen--Shannon divergence, which grows like $N$ unless the two distributions are the same. With few bytes per context, merging contexts that differ somewhat pays. As the file grows, only contexts that are nearly identical stay worth merging. That is the pattern of RQ3: gains on some small files and none at $10^7$ bytes.
 
-\emph{The equilibrium strategy is not the best response to real files.} For the Krichevsky--Trofimov estimator, $\alpha = 1/2$, the multiple in Proposition 4 is $(m-1)/2 = 127.5$ whatever $u$ is. That matches the value of the game to leading order, so this estimator is close to the coder's equilibrium strategy, and it pays the worst-case rate on every table. For $\alpha = 1/256$ the multiple is about $(u+1)/2$ on a table that uses few symbols. On the counts $(200, 30, 10, 5)$ the first estimator's regret is 343 bits and the second's is 41. Nature can punish the second: on a table with 40 of each of the 256 symbols its regret is 2{,}391 bits against 864. Real files do not do that, and as a merge criterion $\alpha = 1/256$ beat $\alpha = 1/2$ by 0.052 to 0.109 bpb (Section~\ref{sec:rq2}). A coder that plays the equilibrium against an adversary gives up bits to an opponent that is not one.
+\emph{The equilibrium strategy is not the best response to real files.} For the Krichevsky--Trofimov estimator, $\alpha = 1/2$, the multiple in Proposition 4 is $(m-1)/2 = 127.5$ whatever $u$ is. That matches the value of the game to leading order, so this estimator is close to the coder's equilibrium strategy, and it pays the worst-case rate on every table. For $\alpha = 1/256$ the multiple is about $(u+1)/2$ on a table that uses few symbols. On the counts $(200, 30, 10, 5)$ the first estimator's regret is 343 bits and the second's is 41. Nature can punish the second: on a table with 40 of each of the 256 symbols its regret is 2{,}391 bits against 864. Real files do not do that, and as a merge criterion $\alpha = 1/256$ beat $\alpha = 1/2$ by 0.052 to 0.109 bpb (Section~\ref{sec:rq2}). A coder that plays the equilibrium against an adversary gives up bits to an opponent that is not one. This weakness of the Krichevsky--Trofimov estimator on large alphabets of which few symbols occur is known, and \citet{hutter2013} derives an estimator for that case.
 
-This relates to three results from the course. Kroer and Sandholm bound how exploitable an abstraction's equilibrium is by error terms that measure how much the merged information sets differ \citep{kroer2016,kroer2018}. Proposition 1 is a statement of the same kind that holds with equality, because no opponent chooses how to exploit a merge. CFR bounds total regret by a sum of regrets at information sets, so its bound grows with their number \citep{zinkevich2007}, and an abstraction lowers that number at the price of abstraction error. Proposition 1 has the same two parts. And Proposition 2 is the compressor's version of the monotonicity that, in a game, holds only when the opponent is not abstracted \citep[Theorem 3]{waugh2009}.
+This relates to three results from the course. Kroer and Sandholm bound how exploitable an abstraction's equilibrium is by error terms that measure how much the merged information sets differ \citep{kroer2016}. Their later framework gives an exact decomposition of abstraction error that holds ex post, for the specific strategy chosen, and derives its bounds from that decomposition \citep{kroer2018}. Proposition 1 is the counterpart here. It is also exact and ex post: it is computed from the file that was coded. CFR bounds total regret by a sum of regrets at information sets, so its bound grows with their number \citep{zinkevich2007}, and an abstraction lowers that number at the price of abstraction error. Proposition 1 has the same two parts. And Proposition 2 is the compressor's version of the monotonicity that, in a game, holds only when the opponent is not abstracted \citep[Theorem 3]{waugh2009}.
 
 Three limits apply. The propositions are identities or Stirling's formula, and the value of the game is cited, so nothing here is a new theorem. They describe one Dirichlet estimator per table, and the model that produced the results blends each table with its parent, so Propositions 3 and 4 do not apply to it directly. On sampled pairs of contexts that had both been seen at least three times, the adaptive cost with $\alpha = 1/256$ had a rank correlation of only $+0.31$ with the true change in bits under the real model. With $\alpha = 1/2$ it was $-0.14$. Both were measured before the escape count was introduced. Finally, there is no worst-case guarantee for a coarse abstraction, since nature can make the contexts of any group differ. The decomposition is computed from the file, as Kroer and Sandholm's bounds are computed from the game.
 
@@ -396,11 +411,11 @@ P5. Best representable misranks abstractions at $T=10$ and ranks them well at la
 
 Two parts of P3 failed at both sizes. The coarsest abstraction never beats FULL, even at $T=10$. And the size of the best abstraction is not strictly monotone in $T$ at 8 ranks, although the two abstractions involved are inside each other's range across seeds.
 
-One pattern was not predicted. With both players abstracted, more data can make a strategy more exploitable. At 3 ranks J.Q.K is at 279 mb/h at $T=1{,}000$, 315 at $T=100{,}000$ and 322 under true chance, while FULL's curve only falls. These are means of 20 seeds whose ranges overlap, so I report the pattern and claim no cause.
+One pattern was not predicted. With both players abstracted, more data can make a strategy more exploitable. At 3 ranks J.Q.K is at 279 mb/h at $T=1{,}000$, 315 at $T=100{,}000$ and 322 under true chance, while FULL's curve only falls. These are means of 20 seeds whose ranges overlap, so the pattern is reported and no cause is claimed. A related effect is on record. \citet{johanson2011} found that as CFR runs longer in an abstract game, exploitability in the full game falls at first and then rises slowly, while exploitability in the abstract game keeps falling, and they describe this as a form of overfitting. Here the quantity that grows is the number of sampled deals and not the number of iterations, but in both cases the strategy moves closer to the equilibrium of the abstract game.
 
 \paragraph{What this supports.} In a game with an opponent, a small sample favors a coarse abstraction by a wide margin, and that advantage disappears with data, while the non-monotonicity due to equilibrium selection stays. The compressor's effect behaves like the first kind: it fades with data, and the compressor has no second abstraction for an equilibrium to be selected against. The best-representable measure also behaves as the hindsight loss did. At 8 ranks it ranks abstractions well when data is plentiful and badly when it is scarce.
 
-The limits are plain. This is one family of small games at two sizes, and at one of them the prediction failed. With both players abstracted, a value depends on which equilibrium CFR+ reaches: when the iterations were doubled at $T = 1{,}000$ the mean over seeds moved by at most 1.5 mb/h, and a single solve moved by up to 21. Solving a sampled game is one model of a limited budget, and a fixed number of MCCFR iterations would be another. Nothing in this section bears on RQ1, RQ2 or the choice of distance, because the ranks of a one-card game are ordered.
+The limitations are these. The experiment covers one family of small games at two sizes, and at one of them the prediction failed. With both players abstracted, a value depends on which equilibrium CFR+ reaches: when the iterations were doubled at $T = 1{,}000$ the mean over seeds moved by at most 1.5 mb/h, and a single solve moved by up to 21. Solving a sampled game is one model of a limited budget, and a fixed number of MCCFR iterations would be another. Nothing in this section bears on RQ1, RQ2 or the choice of distance, because the ranks of a one-card game are ordered.
 
 %----------------------------------------------------------------------
 \section{Limitations}
@@ -412,9 +427,9 @@ The limits are plain. This is one family of small games at two sizes, and at one
 
 \emph{Only the top order is abstracted.} At $D=5$ the orders below it are most of the memory of every reduced model. An abstraction of every order would be the closer counterpart of abstracting every round of a game.
 
-\emph{One estimator.} Pruning wins because Witten--Bell blending without exclusions makes rarely seen top-order tables harmful, and the escape count alone moved one result by 0.15 bpb. With a stronger estimator the ranking could change. The conclusions are about this model.
+\emph{One estimator.} Pruning wins because Witten--Bell blending without exclusions makes rarely seen top-order tables harmful, and the escape count alone moved one result by 0.15 bpb. Stronger estimators exist (Section~\ref{sec:related}), and with one of them the ranking could change. The conclusions are about this model.
 
-\emph{Selection on the held-out half.} Where I quote a method's best point, the point was chosen on the half it is evaluated on, for every method alike. The equal-memory comparisons along whole curves do not depend on this. Each file has one split, at its midpoint.
+\emph{Selection on the held-out half.} Where a method's best point is quoted, the point was chosen on the half it is evaluated on, for every method alike. The equal-memory comparisons along whole curves do not depend on this. Each file has one split, at its midpoint.
 
 \emph{Not run.} The full potential-aware EMD, $k$-means on enwik8, grouping with a translation step for new contexts, and MCCFR in the Leduc experiment.
 
@@ -423,40 +438,72 @@ The limits are plain. This is one family of small games at two sizes, and at one
 
 Information abstraction, moved from poker to a context model, does what it is designed to do: grouping by similarity is much better than sharing tables at random. It does not beat the remedy the compressor already had. On text, pruning leads at equal memory on nearly every file, and the best grouping is the one that learns to prune. The reason is structural. A context has a parent to fall back on, and falling back needs no map, whereas a grouping must remember where each context went. Where grouping did win, on one spreadsheet, it had built the right table and reached it by accident.
 
-The most useful thing taken from the course was its way of asking what an abstraction costs. Without an opponent that cost is an identity with two terms, and it explains why a coarser model can win and why the effect fades with data. With an opponent, in Leduc hold'em, the same two effects appear together with a third, the pathology, which stays when the data grows.
+The most useful idea taken from the course is its way of asking what an abstraction costs. Without an opponent that cost is an identity with two terms, and it explains why a coarser model can win and why the effect fades with data. With an opponent, in Leduc hold'em, the same two effects appear together with a third, the pathology, which stays when the data grows.
 
-The experiment I would run next is the one the spreadsheet suggests: map contexts that were never seen into existing groups, as off-tree states are translated into a game abstraction.
+The natural next experiment is the one the spreadsheet suggests: map contexts that were never seen into existing groups, as off-tree states are translated into a game abstraction.
 
 %----------------------------------------------------------------------
 \section{Use of AI}
 \label{sec:ai}
 
-The course allows AI tools if their use is declared. This project used them throughout. AI coding agents (Claude Code, and GitHub Copilot in VS Code) wrote the Rust compressor, the Python harness, the Leduc solver and all of the tests. They ran the experiments, produced the figures and kept the project log, which includes the pre-registered predictions of Section~\ref{sec:game} and the explanation that Section~\ref{sec:why} tests and rejects. They also drafted the presentation and this report from that log. I chose the topic and the research questions, and I approved the model, the evaluation protocol and each change to them, including the two rounds of experiments run after the freeze. The decisions, with their dates, and a session-by-session record of what each agent did are in \file{docs/progress.md} in the project repository.
+The course allows AI tools provided that their use is declared. This project used them throughout. AI coding agents (Claude Code, and GitHub Copilot in VS Code) wrote the Rust compressor, the Python harness, the Leduc solver and all of the tests. They ran the experiments, produced the figures and kept the project log, which includes the pre-registered predictions of Section~\ref{sec:game} and the explanation that Section~\ref{sec:why} tests and rejects. They also drafted the presentation and this report from that log. The author chose the topic and the research questions, and approved the model, the evaluation protocol and each change to them, including the two rounds of experiments run after the freeze. The decisions, with their dates, and a session-by-session record of what each agent did are in \file{docs/progress.md} in the project repository.
 
 %----------------------------------------------------------------------
 \begin{thebibliography}{99}
 \small
 \setlength{\itemsep}{0.2em}
 
+\bibitem[Areyan~Viqueira et~al.(2019)Areyan~Viqueira, Cousins, Upfal, and Greenwald]{areyan2019}
+Areyan~Viqueira, E., Cousins, C., Upfal, E., and Greenwald, A. (2019).
+Learning equilibria of simulation-based games.
+\url{https://arxiv.org/abs/1905.13379}
+
 \bibitem[Bartlett et~al.(2010)Bartlett, Pfau, and Wood]{bartlett2010}
 Bartlett, N., Pfau, D., and Wood, F. (2010).
 Forgetting counts: Constant memory inference for a dependent hierarchical Pitman-Yor process.
-In \emph{Proceedings of the 27th International Conference on Machine Learning (ICML)}.
+In \emph{Proceedings of the 27th International Conference on Machine Learning (ICML)}, pages 63--70.
 
 \bibitem[Brown et~al.(2015)Brown, Ganzfried, and Sandholm]{brown2015}
 Brown, N., Ganzfried, S., and Sandholm, T. (2015).
 Hierarchical abstraction, distributed equilibrium computation, and post-processing, with application to a champion no-limit Texas hold'em agent.
-In \emph{Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}.
+In \emph{Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}, pages 7--15.
+
+\bibitem[Brown et~al.(2019)Brown, Lerer, Gross, and Sandholm]{brown2019deep}
+Brown, N., Lerer, A., Gross, S., and Sandholm, T. (2019).
+Deep counterfactual regret minimization.
+In \emph{Proceedings of the 36th International Conference on Machine Learning (ICML)}.
+\url{https://arxiv.org/abs/1811.00164}
+
+\bibitem[Brown and Sandholm(2019)]{brown2019pluribus}
+Brown, N. and Sandholm, T. (2019).
+Superhuman AI for multiplayer poker.
+\emph{Science}, 365(6456):885--890.
 
 \bibitem[Brown et~al.(1992)Brown, Della~Pietra, deSouza, Lai, and Mercer]{brown1992}
 Brown, P.~F., Della~Pietra, V.~J., deSouza, P.~V., Lai, J.~C., and Mercer, R.~L. (1992).
 Class-based $n$-gram models of natural language.
 \emph{Computational Linguistics}, 18(4):467--480.
 
+\bibitem[{\v{C}}erm{\'a}k et~al.(2017){\v{C}}erm{\'a}k, Bo{\v{s}}ansk{\'y}, and Lis{\'y}]{cermak2017}
+{\v{C}}erm{\'a}k, J., Bo{\v{s}}ansk{\'y}, B., and Lis{\'y}, V. (2017).
+An algorithm for constructing and solving imperfect recall abstractions of large extensive-form games.
+In \emph{Proceedings of the International Joint Conference on Artificial Intelligence (IJCAI)}, pages 936--942.
+
+\bibitem[Chen and Goodman(1999)]{chen1999}
+Chen, S.~F. and Goodman, J. (1999).
+An empirical study of smoothing techniques for language modeling.
+\emph{Computer Speech \& Language}, 13(4):359--393.
+
 \bibitem[Cleary and Witten(1984)]{cleary1984}
 Cleary, J.~G. and Witten, I.~H. (1984).
 Data compression using adaptive coding and partial string matching.
 \emph{IEEE Transactions on Communications}, 32(4):396--402.
+
+\bibitem[Del{\'e}tang et~al.(2024)]{deletang2024}
+Del{\'e}tang, G., Ruoss, A., Duquenne, P.-A., Catt, E., Genewein, T., Mattern, C., Grau-Moya, J., Wenliang, L.~K., Aitchison, M., Orseau, L., Hutter, M., and Veness, J. (2024).
+Language modeling is compression.
+In \emph{International Conference on Learning Representations (ICLR)}.
+\url{https://arxiv.org/abs/2309.10668}
 
 \bibitem[Dhillon et~al.(2003)Dhillon, Mallela, and Kumar]{dhillon2003}
 Dhillon, I.~S., Mallela, S., and Kumar, R. (2003).
@@ -466,44 +513,79 @@ A divisive information-theoretic feature clustering algorithm for text classific
 \bibitem[Dillinger et~al.(2022)Dillinger, H{\"u}bschle-Schneider, Sanders, and Walzer]{dillinger2022}
 Dillinger, P.~C., H{\"u}bschle-Schneider, L., Sanders, P., and Walzer, S. (2022).
 Fast succinct retrieval and approximate membership using ribbon.
-In \emph{Symposium on Experimental Algorithms (SEA)}.
+In \emph{Symposium on Experimental Algorithms (SEA)}, LIPIcs 233, article 4.
 \url{https://arxiv.org/abs/2109.01892}
 
 \bibitem[Forchhammer and Wu(2007)]{forchhammer2007}
 Forchhammer, S. and Wu, X. (2007).
 Context quantization by minimum adaptive code length.
-In \emph{IEEE International Symposium on Information Theory (ISIT)}.
+In \emph{IEEE International Symposium on Information Theory (ISIT)}, pages 246--250.
+
+\bibitem[Fu et~al.(2024)Fu, Xu, Bai, Zhao, and Huang]{fu2024}
+Fu, Y., Xu, P., Bai, D., Zhao, L., and Huang, K. (2024).
+Signal observation models and historical information integration in poker hand abstraction.
+\url{https://arxiv.org/abs/2403.11486}
+
+\bibitem[Fu et~al.(2026)Fu, Liu, Xu, and Huang]{fu2026}
+Fu, Y., Liu, S., Xu, P., and Huang, K. (2026).
+No-regret strategy solving in imperfect-information games via pre-trained embedding.
+In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 40(20), pages 16906--16913.
 
 \bibitem[Ganzfried and Sandholm(2014)]{ganzfried2014}
 Ganzfried, S. and Sandholm, T. (2014).
 Potential-aware imperfect-recall abstraction with earth mover's distance in imperfect-information games.
-In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}.
+In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 28(1).
+
+\bibitem[Garc{\'\i}a and Gonz{\'a}lez-L{\'o}pez(2017)]{garcia2017}
+Garc{\'\i}a, J.~E. and Gonz{\'a}lez-L{\'o}pez, V.~A. (2017).
+Consistent estimation of partition Markov models.
+\emph{Entropy}, 19(4):160.
+
+\bibitem[Gasthaus et~al.(2010)Gasthaus, Wood, and Teh]{gasthaus2010}
+Gasthaus, J., Wood, F., and Teh, Y.~W. (2010).
+Lossless compression based on the Sequence Memoizer.
+In \emph{Data Compression Conference (DCC)}, pages 337--345.
 
 \bibitem[Gilpin and Sandholm(2007)]{gilpin2007}
 Gilpin, A. and Sandholm, T. (2007).
 Lossless abstraction of imperfect information games.
 \emph{Journal of the ACM}, 54(5), Article 25.
 
+\bibitem[Hutter(2013)]{hutter2013}
+Hutter, M. (2013).
+Sparse adaptive Dirichlet-multinomial-like processes.
+In \emph{Proceedings of the 26th Annual Conference on Learning Theory (COLT)}, PMLR 30, pages 432--459.
+
+\bibitem[J{\"a}{\"a}skinen et~al.(2014)J{\"a}{\"a}skinen, Xiong, Corander, and Koski]{jaaskinen2014}
+J{\"a}{\"a}skinen, V., Xiong, J., Corander, J., and Koski, T. (2014).
+Sparse Markov chains for sequence data.
+\emph{Scandinavian Journal of Statistics}, 41(3):639--655.
+
+\bibitem[Johanson et~al.(2011)Johanson, Waugh, Bowling, and Zinkevich]{johanson2011}
+Johanson, M., Waugh, K., Bowling, M., and Zinkevich, M. (2011).
+Accelerating best response calculation in large extensive games.
+In \emph{Proceedings of the International Joint Conference on Artificial Intelligence (IJCAI)}, pages 258--265.
+
 \bibitem[Johanson et~al.(2012)Johanson, Bard, Burch, and Bowling]{johanson2012}
 Johanson, M., Bard, N., Burch, N., and Bowling, M. (2012).
 Finding optimal abstract strategies in extensive-form games.
-In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}.
+In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 26(1), pages 1371--1379.
 
 \bibitem[Johanson et~al.(2013)Johanson, Burch, Valenzano, and Bowling]{johanson2013}
 Johanson, M., Burch, N., Valenzano, R., and Bowling, M. (2013).
 Evaluating state-space abstractions in extensive-form games.
-In \emph{Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}.
+In \emph{Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}, pages 271--278.
 
 \bibitem[Kroer and Sandholm(2016)]{kroer2016}
 Kroer, C. and Sandholm, T. (2016).
 Imperfect-recall abstractions with bounds in games.
-In \emph{Proceedings of the ACM Conference on Economics and Computation (EC)}.
+In \emph{Proceedings of the ACM Conference on Economics and Computation (EC)}, pages 459--476.
 \url{https://arxiv.org/abs/1409.3302}
 
 \bibitem[Kroer and Sandholm(2018)]{kroer2018}
 Kroer, C. and Sandholm, T. (2018).
 A unified framework for extensive-form game abstraction with bounds.
-In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
+In \emph{Advances in Neural Information Processing Systems (NeurIPS)} 31, pages 613--624.
 
 \bibitem[Lanctot et~al.(2019)]{lanctot2019}
 Lanctot, M., Lockhart, E., Lespiau, J.-B., et~al. (2019).
@@ -513,28 +595,51 @@ OpenSpiel: A framework for reinforcement learning in games.
 \bibitem[Mahoney(2013)]{mahoney2013}
 Mahoney, M.~V. (2013).
 \emph{Data Compression Explained}.
+Online book, last updated April 15, 2013.
 \url{https://mattmahoney.net/dc/dce.html}
+
+\bibitem[Mahoney(2026)]{ltcb}
+Mahoney, M.~V. (2026).
+Large text compression benchmark.
+\url{https://mattmahoney.net/dc/text.html}.
+Page dated December 7, 2026; accessed December 8, 2026.
+
+\bibitem[Moffat(1990)]{moffat1990}
+Moffat, A. (1990).
+Implementing the PPM data compression scheme.
+\emph{IEEE Transactions on Communications}, 38(11):1917--1921.
 
 \bibitem[Sandholm(2015)]{sandholm2015}
 Sandholm, T. (2015).
 Abstraction for solving large incomplete-information games.
-In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}.
+In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 29(1).
+
+\bibitem[Shkarin(2002)]{shkarin2002}
+Shkarin, D. (2002).
+PPM: One step to practicality.
+In \emph{Data Compression Conference (DCC)}, pages 202--211.
 
 \bibitem[Shtarkov(1987)]{shtarkov1987}
 Shtarkov, Y.~M. (1987).
 Universal sequential coding of single messages.
-\emph{Problems of Information Transmission}, 23(3).
+\emph{Problemy Peredachi Informatsii}, 23(3):3--17. English translation: \emph{Problems of Information Transmission}, 23(3):175--186.
 
 \bibitem[Slonim and Tishby(1999)]{slonim1999}
 Slonim, N. and Tishby, N. (1999).
 Agglomerative information bottleneck.
-In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
+In \emph{Advances in Neural Information Processing Systems (NeurIPS)} 12, pages 617--623.
 
 \bibitem[Southey et~al.(2005)]{southey2005}
 Southey, F., Bowling, M., Larson, B., Piccione, C., Burch, N., Billings, D., and Rayner, C. (2005).
 Bayes' bluff: Opponent modelling in poker.
 In \emph{Proceedings of the Conference on Uncertainty in Artificial Intelligence (UAI)}.
 \url{https://arxiv.org/abs/1207.1411}
+
+\bibitem[Stolcke(1998)]{stolcke1998}
+Stolcke, A. (1998).
+Entropy-based pruning of backoff language models.
+In \emph{Proceedings of the DARPA Broadcast News Transcription and Understanding Workshop}, pages 270--274.
+\url{https://arxiv.org/abs/cs/0006025}
 
 \bibitem[Tammelin(2014)]{tammelin2014}
 Tammelin, O. (2014).
@@ -544,7 +649,7 @@ Solving large imperfect information games using CFR+.
 \bibitem[Waugh et~al.(2009)Waugh, Schnizlein, Bowling, and Szafron]{waugh2009}
 Waugh, K., Schnizlein, D., Bowling, M., and Szafron, D. (2009).
 Abstraction pathologies in extensive games.
-In \emph{Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}.
+In \emph{Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}, pages 781--788.
 
 \bibitem[Willems et~al.(1995)Willems, Shtarkov, and Tjalkens]{willems1995}
 Willems, F.~M.~J., Shtarkov, Y.~M., and Tjalkens, T.~J. (1995).
@@ -561,10 +666,15 @@ Xie, Q. and Barron, A.~R. (2000).
 Asymptotic minimax regret for data compression, gambling, and prediction.
 \emph{IEEE Transactions on Information Theory}, 46(2):431--445.
 
+\bibitem[Xiong et~al.(2016)Xiong, J{\"a}{\"a}skinen, and Corander]{xiong2016}
+Xiong, J., J{\"a}{\"a}skinen, V., and Corander, J. (2016).
+Recursive learning for sparse Markov models.
+\emph{Bayesian Analysis}, 11(1):247--263.
+
 \bibitem[Zinkevich et~al.(2007)Zinkevich, Johanson, Bowling, and Piccione]{zinkevich2007}
 Zinkevich, M., Johanson, M., Bowling, M., and Piccione, C. (2007).
 Regret minimization in games with incomplete information.
-In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
+In \emph{Advances in Neural Information Processing Systems (NeurIPS)} 20, pages 1729--1736.
 
 \end{thebibliography}
 
@@ -573,7 +683,7 @@ In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
 \section{Where each number comes from}
 \label{app:repro}
 
-Every number in this report was written by committed code to a file in the repository's \file{results/} directory, and each results row records the commit that produced it. Table~\ref{tab:files} maps the sections to those files. The compressor is in \file{ctc/} (Rust) and the clustering, the experiment runners and the Leduc solver are in \file{harness/} (Python). At the time of writing the test suites have 59 Rust tests and 538 Python tests. They include round trips on every corpus file, a check that nothing used to code a byte depends on later bytes, an independent reference implementation of the model, and the checks of Sections~\ref{sec:theory} and~\ref{sec:game}.
+Every result in this report was written by committed code to a file in the repository's \file{results/} directory, and each results row records the commit that produced it. The only numbers from outside the project are the five benchmark figures of Section~\ref{sec:related}, which are computed from the byte counts on the cited benchmark page. Table~\ref{tab:files} maps the sections to those files. The compressor is in \file{ctc/} (Rust) and the clustering, the experiment runners and the Leduc solver are in \file{harness/} (Python). At the time of writing the test suites have 59 Rust tests and 538 Python tests. They include round trips on every corpus file, a check that nothing used to code a byte depends on later bytes, an independent reference implementation of the model, and the checks of Sections~\ref{sec:theory} and~\ref{sec:game}.
 
 \begin{table}[H]
 \centering

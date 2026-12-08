@@ -161,6 +161,7 @@ Game abstraction:
 - Johanson et al. 2013 (distribution-aware EMD, OCHS, imperfect recall, CFR-BR evaluation): https://poker.cs.ualberta.ca/publications/AAMAS13-abstraction.pdf
 - Brown, Ganzfried & Sandholm 2015 (hierarchical abstraction, Algorithm 3): https://www.cs.cmu.edu/~sandholm/hierarchical.aamas15.pdf
 - Kroer & Sandholm 2016 (bound-minimizing abstraction as clustering): https://arxiv.org/abs/1409.3302
+- Johanson, Waugh, Bowling & Zinkevich 2011 (strategies overfit an abstract game: full-game exploitability rises while abstract-game exploitability falls): https://www.ijcai.org/Proceedings/11/Papers/054.pdf
 - Waugh et al. 2009 (abstraction pathologies; the Leduc card abstractions and Table 1 that the game-side check reproduces): https://poker.cs.ualberta.ca/publications/AAMAS09-abstraction.pdf
 - Southey et al. 2005 (Leduc hold'em): https://arxiv.org/abs/1207.1411
 - Tammelin 2014 (CFR+): https://arxiv.org/abs/1407.5042
@@ -174,4 +175,5 @@ Clustering and compression:
 - Bartlett, Pfau & Wood 2010 (random and greedy leaf deletion): https://icml.cc/Conferences/2010/papers/549.pdf
 - Dillinger, Hübschle-Schneider, Sanders & Walzer 2022 (ribbon retrieval; justifies the per-context map cost): https://arxiv.org/abs/2109.01892
 - Mahoney, *Data Compression Explained* (PPM, CTW, hashing, coders): https://mattmahoney.net/dc/dce.html
+- Prior art found by the 2026-12-08 source audit (see `docs/progress.md` and the report's Related work): Jääskinen et al. 2014 and Xiong et al. 2016 (sparse Markov chains: a partition of fixed-order contexts into classes with one distribution each): https://doi.org/10.1111/sjos.12053, https://doi.org/10.1214/15-BA949; García & González-López 2017 (partition Markov models): https://doi.org/10.3390/e19040160; Stolcke 1998 (relative-entropy pruning of back-off models): https://arxiv.org/abs/cs/0006025; Hutter 2013 (Dirichlet estimators for sparse large alphabets): https://proceedings.mlr.press/v30/Hutter13.html
 - Xie & Barron 2000 (minimax regret under log loss, the value of the one-table game in `docs/formal-section.md`; Shtarkov 1987 is the original): https://doi.org/10.1109/18.825803
