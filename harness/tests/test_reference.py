@@ -19,6 +19,7 @@ _rng = random.Random(888)
 INPUTS = {
     "empty": b"",
     "one byte": b"a",
+    # Ends in a NUL byte, which pyppmd's README warns its encoder may drop.
     "all zero": bytes(5000),
     "all 0xFF": b"\xff" * 5000,
     "random": bytes(_rng.randrange(256) for _ in range(20000)),

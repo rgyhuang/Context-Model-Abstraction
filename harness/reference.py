@@ -16,8 +16,9 @@ first half). The CSV column is therefore `whole_file_bpb`, never `heldout_bpb`.
   decodes, compares, and checks the real size against the model's code length.
 - bzip2, xz and gzip at their strongest settings through Python's `bz2`, `lzma`
   and `gzip` modules, so nothing depends on installed binaries.
-- PPMd variant I (rev. 1) through `pyppmd`, at order 5 to match `ctc`'s primary
-  order, with 256 MB of model memory. Every file is also compressed with 64 MB,
+- PPMd variant I through `pyppmd`, whose Ppmd8 code (Igor Pavlov's) is based
+  on Dmitry Shkarin's PPMd var.I of 2002; the source names no revision. It runs
+  at order 5, to match `ctc`'s primary order, with 256 MB of model memory. Every file is also compressed with 64 MB,
   and the two outputs must be identical, which shows that memory never binds.
 
 Every reference output is decompressed and compared, and compressed twice to
@@ -125,7 +126,7 @@ REFERENCES: tuple[Reference, ...] = (
     Reference("gzip", "level 9, mtime 0, no file name (gzip -9 -n)",
               lambda d: gzip.compress(d, compresslevel=9, mtime=0), gzip.decompress,
               lambda: f"zlib {zlib.ZLIB_RUNTIME_VERSION}"),
-    Reference("ppmd", f"variant I rev. 1, order {PPMD_ORDER}, {PPMD_MEM >> 20} MB, raw stream",
+    Reference("ppmd", f"variant I, order {PPMD_ORDER}, {PPMD_MEM >> 20} MB, raw stream with end mark",
               _ppmd_compress, _ppmd_decompress, _ppmd_version),
 )
 REFERENCE_NAMES = tuple(r.name for r in REFERENCES)
