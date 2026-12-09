@@ -20,7 +20,27 @@
 
 10. **From the source audit (2026-12-08): what the related-work section now concedes.** The idea of letting contexts share statistics has direct precedents that the draft did not cite, some newer than anything in its bibliography: sparse Markov chains (2014, 2016), partition Markov models (2017), PAQ's indirect context models (2004). The report now says so, and states its own contribution more narrowly (the game-abstraction toolkit, the equal-memory comparison with pruning under a blended model, and the negative result). Two results it had presented without attribution are now attributed: a small Dirichlet parameter beating KT on sparse tables (Hutter 2013) and abstract-game strategies getting more exploitable as they converge (Johanson et al. 2011). If you disagree with the narrower framing, say so; the default in force is the text as it stands. One thing I did not do: the proposal still carries the sentence "None merges two contexts because they are similar", and `docs/CLAUDE.md` treats the proposal as read-only.
 
-11. *(Part (b) resolved 2026-12-08, see below: the four commits were rewritten. Part (a), the binary-file weakness, is decided and goes into the report next.)*
+11. *(Resolved 2026-12-08, see below: the binary-file weakness is in the report's limitations, and the four commits were rewritten.)*
+
+## Status (2026-12-08, night): the sanity table checked, open question 11 closed
+
+Roy passed on the report of the Claude Code session that built and then re-checked the sanity table. I checked it before relying on it, and then acted on his two decisions for open question 11. Rust tests 59, Python tests 579.
+
+**The check, done without `harness.reference`.**
+
+- All 12 numbers of the report's Table 2 recompute from `post_reference.csv`.
+- `ctc`'s compressed sizes equal the `real_bytes` of `m1_check.csv`, a run from 2026-11-02 at another commit, on all 24 files at both orders (largest difference 0 bytes).
+- bzip2, xz and gzip sizes recomputed with Python's modules on book1, kennedy.xls, xargs.1 and geo equal the CSV's, and so does PPMd on kennedy.xls (127,012 bytes).
+- Not rechecked: the session's claims about reproducing the 2026-12-03 ad hoc numbers with the command-line tools, and about PPMd on inputs ending in a NUL byte beyond what the test suite covers.
+
+**11(a): the limitation is in the report** (`writeup.tex`, Section 9, "A weak test bed on binary files", and one sentence at the end of the kennedy.xls account in Section 6.3 that points to it). It says that on the six binary files together the compressor is behind every reference, gzip included, and that on kennedy.xls, the one file where grouping wins, it needs 1.96 bits per byte for the whole file against 1.61 for gzip and 0.99 for PPMd at the same order. It gives no reason, because none was tested.
+
+- **Where the three figures come from:** the kennedy.xls rows of `post_reference.csv` at `1c4a95615e4c`: `ctc_d5` 252,563 bytes, gzip 207,041, PPMd 127,012, of 1,029,744. They are whole-file figures, like Table 2, and are not comparable with the held-out 1.890 and 1.945 of Section 6.3. The report's Appendix A names the file.
+- **Left out on purpose:** that the five other binary files together put the compressor near gzip (1.978 against 1.950). That is an *ad hoc* total of mine; no committed code writes it.
+
+**11(b): the four commits were rewritten and the script rerun** ("Resolved 2026-12-08" has the table of ids, `9175077` the rerun).
+
+**Next:** Roy's pass over the draft (open questions 9 and 10).
 
 ## Status (2026-12-08, later): the test bed beside standard compressors
 
@@ -122,6 +142,8 @@ On Roy's request. No code, config or results file changed. Both suites pass at `
 **Next:** the write-up (Dec 10). Every post-freeze number is in [`results/post_freeze/numbers.txt`](../results/post_freeze/numbers.txt) or [`results/post_kennedy_numbers.txt`](../results/post_kennedy_numbers.txt). Not run: open question 6(b), and everything listed under "Resolved 2026-11-30" as not done.
 
 ## Resolved 2026-12-08
+
+**Open question 11(a), the test bed's weakness on binary files → it goes in the report's limitations, with the kennedy.xls figures** (Roy, "limitations=full"). Wording and sources under "Status (2026-12-08, night)".
 
 **Open question 11(b), the co-author line of four commits → rewritten** (Roy, "trailers=rewrite"). The brief I wrote for the sanity table told the agent to end its commits with the Copilot co-author line. That was my mistake: the work was done in Claude Code (Claude Opus 5.5), and the line is right only for commits made in Copilot. The four messages now end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, the line the 30 earlier Claude Code commits of that model carry, and each says what its id was before. Nothing but the messages changed: the tree at the new tip is identical to the tree at the old one, and author dates are kept.
 
@@ -749,6 +771,7 @@ Mean `heldout_bpb` over the 24 distinct files, a sanity check rather than an exp
 
 ## AI-use log
 
+- **2026-12-08, night.** GitHub Copilot in VS Code, one agent, no subagents. Checked the Claude Code session's sanity table independently (recomputed Table 2 from the CSV, compared `ctc`'s sizes with `m1_check.csv`, recomputed a sample of reference sizes, ran both suites). Asked Roy the two parts of open question 11 and acted on his answers: rewrote the messages of four commits so that they carry the Claude Code co-author line in place of the Copilot one (messages only; a backup branch was kept until the result was verified, then deleted), reran `harness.reference` on the clean tree and re-pointed this log and `results/CLAUDE.md` (`9175077`); added the binary-file limitation and a pointer to it in `writeup.tex` and rebuilt the PDF. The wrong co-author line came from the task brief I wrote earlier that evening. Wrote "Resolved 2026-12-08" and the night status.
 - **2026-12-08, later.** Claude Code (Claude Opus 5.5), one agent, no subagents. The work followed a task brief written for a subagent, which asked that this entry say a subagent did it; none was used. On that brief: ran both test suites first (Rust 59, Python 538). Installed `pyppmd` into `.venv` only and checked its API and memory behaviour with throwaway commands. Wrote `harness/reference.py` and its 41 tests, pinned `pyppmd`, and added the command to `CLAUDE.md` and `harness/CLAUDE.md` (`2722303`). Before that commit, a dry run into the session scratchpad gave the same numbers as the committed run. Ran it on a clean tree. Wrote Table 2 and its three sentences in `writeup.tex`, the appendix row and the test count. Rebuilt the PDF and rendered the page to check it; the one overfull box, 1.2 pt in the Clustering paragraph, was already there at `aabe0be`. Wrote "Post-freeze 7", the status above, open question 11 and the `results/CLAUDE.md` rows. On Roy's "Check", verified the work. Recomputed the report's table and its three sentences from the CSV without `harness.reference`. Reproduced all 16 numbers of the 2026-12-03 ad hoc check with the command-line tools and truncation. Confirmed that PPMd round-trips on inputs ending in a NUL byte, including the 5 distinct corpus files that do. Read pyppmd's source distribution, fetched into the scratchpad and not built, which names no PPMd revision. So the settings label "rev. 1" was removed (`9dcb316`) and the script rerun; every size was identical. The commits carry the Copilot co-author line, as the brief asked.
 - **2026-12-08.** GitHub Copilot in VS Code, one lead agent and two background research subagents (web search only, no file access), one for the compression literature and one for the game literature. On Roy's request: rewrote `docs/writeup.tex` in the third person; verified its 25 references against bibliographic databases and source pages; had the subagents search for recent and missing work, then opened a primary page for each paper before citing it and corrected an author list one subagent had wrong; added the related-work section and 18 references; corrected two statements in the report and one in `docs/formal-section.md`; rebuilt `writeup.pdf`. Wrote the 2026-12-08 status and open question 10. No code, config or results file changed.
 - **2026-12-05, evening.** GitHub Copilot in VS Code, one agent, no subagents. On Roy's "Start writeup": added the paired per-file tests to `harness.post_freeze` with two tests and reran it (`0049f6a`; only `numbers.txt` grew and `paired_per_file.csv` is new); wrote `docs/writeup.tex`, the whole first draft of the report including its AI-use statement, and built `writeup.pdf`; checked each number in it against `results/slides/numbers.txt`, `results/post_freeze/numbers.txt`, `results/post_kennedy_numbers.txt`, `results/game/numbers.txt`, `m1_check.csv` and `plots/m3_d4_agg.csv`; rendered the pages to check the layout. Wrote "Post-freeze 6", the evening status and open question 9.

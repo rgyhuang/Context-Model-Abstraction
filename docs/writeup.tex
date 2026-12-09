@@ -280,7 +280,7 @@ The 56 contexts are there by coincidence. Fifty-five of them were seen once in t
 
 The clustering did build a sensible table. At every $k$ on the plateau, the 172 column contexts of the first half are merged into one table of 40{,}088 contexts with 228 distinct next bytes. This is a model of the column byte that ignores the row, which is the abstraction one would design for this field, and the merge that builds it is lossy. But the second half reaches that table only through the aliases. The column contexts of the other second-half rows are new. The frozen top order has no entry for them, and they back off as they do under every other method.
 
-So the win is real and stable, and it is not evidence that grouping finds structure that pruning misses in a way that generalizes. It does point at what is missing. A frozen grouping cannot place a context that it has not seen. Mapping new contexts into existing groups, which is the counterpart of translating off-tree states into an abstraction, would let all 175 rows of the second half use the column table. That experiment was not run.
+So the win is real and stable, and it is not evidence that grouping finds structure that pruning misses in a way that generalizes. It is also a win on a file that the test bed itself models poorly (Section~\ref{sec:limits}). It does point at what is missing. A frozen grouping cannot place a context that it has not seen. Mapping new contexts into existing groups, which is the counterpart of translating off-tree states into an abstraction, would let all 175 rows of the second half use the column table. That experiment was not run.
 
 \subsection{RQ2: the distances tie, and recall matters more}
 \label{sec:rq2}
@@ -447,6 +447,8 @@ The limitations are these. The experiment covers one family of small games at tw
 \emph{Only the top order is abstracted.} At $D=5$ the orders below it are most of the memory of every reduced model. An abstraction of every order would be the closer counterpart of abstracting every round of a game.
 
 \emph{One estimator.} Pruning wins because Witten--Bell blending without exclusions makes rarely seen top-order tables harmful, and the escape count alone moved one result by 0.15 bpb. Stronger estimators exist (Section~\ref{sec:related}), and with one of them the ranking could change. The conclusions are about this model.
+
+\emph{A weak test bed on binary files.} On whole files the compressor is level with bzip2 on text, but on the six binary files taken together it is behind every reference compressor, gzip included (Table~\ref{tab:ref}). On \file{kennedy.xls}, the one file where grouping wins, it needs 1.96 bits per byte for the whole file, against 1.61 for gzip and 0.99 for PPMd at the same order. The binary results of Section~\ref{sec:binary} are therefore results about a model that fits those files poorly. Why it fits them poorly was not investigated.
 
 \emph{Selection on the held-out half.} Where a method's best point is quoted, the point was chosen on the half it is evaluated on, for every method alike. The equal-memory comparisons along whole curves do not depend on this. Each file has one split, at its midpoint.
 
@@ -712,7 +714,7 @@ Every result in this report was written by committed code to a file in the repos
 \textbf{Where} & \textbf{File under \texttt{results/}} \\
 \midrule
 Sections~\ref{sec:setup}, \ref{sec:rq1}, \ref{sec:rq2}, \ref{sec:rq3}; Figures~\ref{fig:rq1}, \ref{fig:rq2}, \ref{fig:rq3}; Table~\ref{tab:text} (frozen November 13) & \file{slides/numbers.txt}, from the grids \file{m3\_*.csv} and \file{m4\_*.csv}; \file{m1\_check.csv}; \file{plots/m3\_d4\_agg.csv} \\
-Section~\ref{sec:setup}, Table~\ref{tab:ref}, the whole-file sanity check (post-freeze) & \file{post\_reference\_numbers.txt}, from \file{post\_reference.csv} \\
+Section~\ref{sec:setup}, Table~\ref{tab:ref}, the whole-file sanity check, and the three whole-file figures for \file{kennedy.xls} in Section~\ref{sec:limits} (post-freeze) & \file{post\_reference\_numbers.txt} and the rows of \file{post\_reference.csv} \\
 Section~\ref{sec:why}, Figure~\ref{fig:recall}, the per-file tests (post-freeze) & \file{post\_freeze/numbers.txt}, from \file{post\_parent\_*.csv} and \file{post\_recall\_*.csv} \\
 Section~\ref{sec:binary}, the breakdown of \file{kennedy.xls} (post-freeze) & \file{post\_kennedy\_numbers.txt} \\
 Section~\ref{sec:theory}, the calibration and the worked examples & \file{m2\_calibration\_summary.csv}; \file{harness/tests/test\_formal.py} \\
