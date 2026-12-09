@@ -1,5 +1,5 @@
 Post-freeze (2026-12-08): a sanity reference for the test bed, not a result.
-Written by harness.reference from results/post_reference.csv (git_rev 958ba35bf6a8).
+Written by harness.reference from results/post_reference.csv (git_rev dfb7fb83dbef).
 WHOLE-FILE bits per byte: compressed size x 8 / file size, each format's header included.
 This is NOT held-out bpb; no other number in the report is on this scale.
 Aggregates are total bits over total bytes; ptt5 is left out (it equals pic).
