@@ -476,9 +476,10 @@ def main() -> int:
         return report(args.csv, args.out)
     dirty = bool(_git("status", "--porcelain", "--", "ctc", "harness", "scripts", "configs"))
     if dirty and not args.allow_dirty:
-        print("game_rq3: the tree is dirty; commit first (or --allow-dirty for a dry run)", file=sys.stderr)
+        print("game_rq3: the tree is dirty; commit first (or --allow-dirty, which marks the rows -dirty)",
+              file=sys.stderr)
         return 1
-    return run(Config(), args.out, args.jobs, _git("rev-parse", "HEAD")[:12])
+    return run(Config(), args.out, args.jobs, _git("rev-parse", "HEAD")[:12] + ("-dirty" if dirty else ""))
 
 
 if __name__ == "__main__":

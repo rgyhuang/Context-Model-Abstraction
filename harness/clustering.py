@@ -475,7 +475,10 @@ def _greedy_cell(A: np.ndarray, ids: np.ndarray, cost: MergeCost) -> list[tuple[
     active = np.ones(m, dtype=bool)
     seq: list[tuple[float, int, int]] = []
     for _ in range(m - 1):
-        i = int(np.argmin(nc))  # first minimum: lowest index wins ties
+        # The lowest row index among the cheapest rows. Its partner is the neighbour that row
+        # recorded, which on an exact tie need not be the lowest index; the run is still
+        # deterministic, and the merge is still a cheapest pair.
+        i = int(np.argmin(nc))
         j = int(nn[i])
         a, b = min(i, j), max(i, j)
         seq.append((float(nc[i]), int(ids[a]), int(ids[b])))
@@ -821,6 +824,8 @@ def group_contexts(
     next_id = 0
     for b, k_b in zip(bucket_values, alloc):
         idx = np.flatnonzero(points.buckets == b)
+        # At most one group per distinct point. The groups cut here are not passed to other
+        # buckets, so k-means can build fewer than k groups.
         k_b = min(k_b, idx.size)
         sub = points.counts[idx]
         if cfg.clustering == "kmeans":

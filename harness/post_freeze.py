@@ -136,7 +136,7 @@ def parent_numbers(N: S.Numbers) -> None:
         N.add(reproduction(name, [f"m3_d{order}", f"m4_fine_d{order}"], "baselines and the hindsight grouping"))
 
 
-def fig_parent(out: Path, N: S.Numbers) -> None:
+def fig_parent(out: Path) -> None:
     """Text, both orders: the parent cost, with and without dropping, against the headline grouping and pruning."""
     fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.8))
     rows = []
@@ -212,7 +212,7 @@ def recall_numbers(N: S.Numbers) -> None:
                            "baselines, the pre-pass, the hindsight grouping at L = 0 and 1, the drop variant at L = 1"))
 
 
-def fig_recall(out: Path, N: S.Numbers) -> None:
+def fig_recall(out: Path) -> None:
     """Text, both orders: the headline grouping at L = 0, 1, 2 against pruning."""
     fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.8))
     rows = []
@@ -397,9 +397,9 @@ def main() -> int:
     S.style()
     N = S.Numbers()
     parent_numbers(N)
-    fig_parent(args.out, N)
+    fig_parent(args.out)
     recall_numbers(N)
-    fig_recall(args.out, N)
+    fig_recall(args.out)
     fig_breakdown(args.out, breakdown_numbers(N))
     paired_numbers(N).to_csv(args.out / "paired_per_file.csv", index=False)
     text = N.render().replace("Numbers quoted in docs/presentation-outline.md, written by harness.slides.",

@@ -185,12 +185,6 @@ def label(ax, x, y, text, dx=6, dy=0, ha="left", va="center", color=INK2, size=1
                 color=color, fontsize=size)
 
 
-def hline(ax, y, text, color=AXIS, lw=1.2, x=0.995, va="bottom") -> None:
-    ax.axhline(y, color=color, lw=lw, zorder=1)
-    ax.annotate(text, (x, y), xycoords=("axes fraction", "data"), textcoords="offset points",
-                xytext=(0, 3 if va == "bottom" else -3), ha="right", va=va, color=INK2, fontsize=11)
-
-
 def curve(ax, t: pd.DataFrame, color, name, x="mem_mb", marker="o", **kw) -> None:
     ax.plot(t[x], t["heldout_bpb"], color=color, marker=marker, label=name, zorder=3, **kw)
 

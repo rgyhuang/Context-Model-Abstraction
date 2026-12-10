@@ -94,6 +94,16 @@ def test_csv_round_trip_keeps_keys(tmp_path):
         assert next(csv.reader(fh)) == grid.COLUMNS
 
 
+@pytest.mark.skipif(not (ROOT / "results" / "m3_d5.csv").is_file(), reason="results CSV not present")
+def test_written_rows_do_not_depend_on_finishing_order(tmp_path):
+    """Workers finish in any order; the CSV, and so every float sum over it, must not change."""
+    rows = grid.read_rows(ROOT / "results" / "m3_d5.csv")
+    shuffled = [rows[i] for i in np.random.default_rng(11).permutation(len(rows))]
+    grid.write_rows(tmp_path / "a.csv", rows)
+    grid.write_rows(tmp_path / "b.csv", shuffled)
+    assert (tmp_path / "a.csv").read_bytes() == (tmp_path / "b.csv").read_bytes()
+
+
 def partial_plan(files=()):
     return grid.Plan(
         name="partial", orders=[3], split=0.5, seeds=[0, 1], fractions=[0.5, 0.25], files=list(files),

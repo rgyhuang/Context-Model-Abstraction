@@ -538,13 +538,23 @@ def row_key(r: dict) -> tuple:
             num(r.get("min_count") or 1, int), r.get("mem_variant") or "")
 
 
+def sort_key(r: dict) -> tuple:
+    """`row_key` with blanks first, so that rows of different methods compare."""
+    return tuple((0, "") if v in ("", None) else (1, v) for v in row_key(r))
+
+
 def write_rows(path: Path, rows: list[dict]) -> None:
+    """Write the rows sorted by key, so the file does not depend on which worker finished first.
+
+    The plots sum each point over files in row order, and settings that tie exactly
+    (k-means pinned at one table per bucket for several k) stay tied only in one fixed order.
+    """
     path.parent.mkdir(exist_ok=True)
     tmp = path.with_suffix(".tmp")
     with open(tmp, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=COLUMNS, lineterminator="\n", extrasaction="ignore")
         w.writeheader()
-        for r in rows:
+        for r in sorted(rows, key=sort_key):
             w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in COLUMNS})
     tmp.replace(path)
 
@@ -602,6 +612,9 @@ def main() -> int:
             if not dirty and any(r["git_rev"] != head for r in new):
                 print(f"grid: binary reports a different git_rev than HEAD {head}", file=sys.stderr)
                 return 1
+            if dirty:  # ctc marks only its own crate dirty; mark an edited harness or config too
+                for r in new:
+                    r["git_rev"] = r["git_rev"].removesuffix("-dirty") + "-dirty"
             rows.extend(new)
             write_rows(out_csv, rows)
             print(f"grid: {t[1]['name']:14s} D={t[2]}: {len(new):4d} rows "

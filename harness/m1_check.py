@@ -84,6 +84,9 @@ def main() -> int:
     if not dirty and revs != {head}:
         print(f"m1_check: binary reports {revs}, HEAD is {head}", file=sys.stderr)
         return 1
+    if dirty:  # ctc marks only its own crate dirty; mark an edited harness or config too
+        for r in rows:
+            r["git_rev"] = r["git_rev"].removesuffix("-dirty") + "-dirty"
     OUT.parent.mkdir(exist_ok=True)
     with open(OUT, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=COLUMNS, lineterminator="\n")
