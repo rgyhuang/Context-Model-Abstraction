@@ -10,7 +10,7 @@ The `ctc` binary and library: the context model, range coder, evaluation and com
 | `src/coder.rs` | `Encoder` and `Decoder` (LZMA-style carry propagation, 32-bit range) and `CumFreq::from_probs`, the quantizer |
 | `src/codec.rs` | File header, the `compress` and `decompress` loops, and the size checks (`size_ok` against eval, `coder_ok` against the quantized length) |
 | `src/eval.rs` | `evaluate`: ideal code length split into prefix and suffix at `split_pos = floor(split·n)`; `n_ctx`. With `EvalOptions::record_costs` it also keeps each byte's cost and `Model::top_use()` (`EvalResult::costs`, written by `ctc eval --costs-out`), a diagnostic that changes no other field |
-| `src/counts.rs` | Order-D prefix counts (`prefix_snapshot`, `to_tsv`, `count_prefix_contexts`) |
+| `src/counts.rs` | Order-D prefix counts (`prefix_snapshot`, `to_tsv`) |
 | `src/reduce.rs` | `ReduceSpec` and `Reducer`: builds each memory-saving method at the split from prefix counts, computes `hindsight_loss_bits` and `n_distinct`, parses group files, and encodes the method in the file header |
 | `src/memory.rs` | `MemoryModel`: the memory model, and the only place memory is computed. `report()` gives the total and the breakdown (`lower_bytes`, `top_ctx_bytes`, `top_table_bytes`). `static_frozen` (off by default, `--mem-static-frozen`) is the symmetric-layout sensitivity option: a frozen ungrouped order-D level pays the static map a grouping pays |
 | `src/main.rs` | CLI (`counts`, `eval`, `compress`, `decompress`, `check`), argument parsing and the JSON writer |

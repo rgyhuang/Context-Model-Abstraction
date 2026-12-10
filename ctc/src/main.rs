@@ -201,6 +201,12 @@ fn cmd_eval(raw: &[String]) -> Result<(), String> {
         static_frozen: a.flag("--mem-static-frozen"),
         ..MemoryModel::default()
     };
+    if !(memory.map_factor.is_finite() && memory.map_factor > 0.0) {
+        return Err(format!(
+            "--mem-map-factor must be a positive number, got {}",
+            memory.map_factor
+        ));
+    }
     let costs_out = a.opts.get("--costs-out");
     let options = EvalOptions {
         memory,

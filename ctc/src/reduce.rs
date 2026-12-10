@@ -320,15 +320,6 @@ impl Reducer {
         Ok(Reducer { spec, seed, groups })
     }
 
-    /// A reducer for a group file already in memory (tests).
-    pub fn with_groups(spec: ReduceSpec, raw: &[u8]) -> Result<Self, String> {
-        Ok(Reducer {
-            spec,
-            seed: 0,
-            groups: Some(GroupFile::parse(raw)?),
-        })
-    }
-
     /// The highest order the model stores under this spec.
     pub fn effective_order(&self, order: usize) -> usize {
         match self.spec {

@@ -43,7 +43,8 @@ pub struct EvalResult {
     pub n_groups: u64,
     /// Bits lost on the prefix counts under the best per-table predictor.
     pub hindsight_loss_bits: f64,
-    /// Modeled memory after the last byte (its peak).
+    /// Modeled memory after the last byte: the most it reaches after the
+    /// split. A reducing method can hold more just before the split.
     pub memory: MemoryReport,
     /// Highest order the model actually stores.
     pub effective_order: usize,

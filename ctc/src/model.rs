@@ -214,12 +214,8 @@ pub enum TopLayout {
         grown_ctx: u64,
         grown_syms: u64,
     },
-    /// K slots, `used_slots` of them holding `n_syms` symbols in total.
-    Hashed {
-        k: u64,
-        used_slots: u64,
-        n_syms: u64,
-    },
+    /// K slots holding `n_syms` symbols in total.
+    Hashed { k: u64, n_syms: u64 },
 }
 
 /// What the order-D level contributes at the current position, after
@@ -293,11 +289,6 @@ impl Model {
 
     pub fn order(&self) -> usize {
         self.order
-    }
-
-    /// Bytes processed so far.
-    pub fn position(&self) -> u64 {
-        self.pos
     }
 
     /// Highest order whose context exists at the current position.
@@ -521,12 +512,8 @@ impl Model {
     /// What the order-D level currently stores, for the memory model.
     pub fn top_layout(&self) -> TopLayout {
         if let TopMode::Hashed(k) = self.top_mode {
-            let (used_slots, n_syms) = self.level_size(self.order);
-            return TopLayout::Hashed {
-                k,
-                used_slots,
-                n_syms,
-            };
+            let (_, n_syms) = self.level_size(self.order);
+            return TopLayout::Hashed { k, n_syms };
         }
         let Some((base, k)) = self.groups else {
             let (n_ctx, n_syms) = self.level_size(self.order);
@@ -557,14 +544,6 @@ impl Model {
             grown_ctx,
             grown_syms,
         }
-    }
-
-    /// Number of contexts of order d with at least one count.
-    pub fn n_contexts(&self, d: usize) -> usize {
-        self.maps[d]
-            .values()
-            .filter(|&&i| self.tables[i as usize].total > 0)
-            .count()
     }
 
     /// All order-d contexts with at least one count, sorted by key, with
