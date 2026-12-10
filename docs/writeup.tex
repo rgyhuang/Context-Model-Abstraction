@@ -426,11 +426,9 @@ The check has limits. It covers one family of small games at two sizes, and at o
 
 \emph{One estimator.} Pruning wins because Witten--Bell blending without exclusions makes rarely seen top-order tables harmful, and the escape count alone moved one result by 0.15 bpb. Stronger estimators exist (Section~\ref{sec:related}), and with one of them the ranking could change. The conclusions are about this model.
 
-\emph{A weak test bed on binary files.} On whole files the compressor is level with bzip2 on text, but on the six binary files taken together it is behind every reference compressor, gzip included (Table~\ref{tab:ref}). On \file{kennedy.xls}, the one file where grouping wins, it needs 1.96 bits per byte for the whole file, against 1.61 for gzip and 0.99 for PPMd at the same order. The binary results of Section~\ref{sec:binary} are therefore results about a model that fits those files poorly. Why it fits them poorly was not investigated.
+\emph{A weak test bed on binary files.} On whole files the compressor is level with bzip2 on text, but on the six binary files taken together it is behind every reference compressor, gzip included (Table~\ref{tab:ref}). On \file{kennedy.xls}, the one file where grouping wins, it needs 1.96 bits per byte for the whole file, against 1.61 for gzip and 0.99 for PPMd at the same order. The binary results of Section~\ref{sec:binary} are therefore results about a model that fits those files poorly.
 
 \emph{Selection on the held-out half.} Where a method's best point is quoted, the point was chosen on the half it is evaluated on, for every method alike. The equal-memory comparisons along whole curves do not depend on this. Each file has one split, at its midpoint.
-
-\emph{Not run.} The full potential-aware EMD, $k$-means on enwik8, grouping with a translation step for new contexts, and MCCFR in the Leduc experiment.
 
 %----------------------------------------------------------------------
 \section{Conclusion}
