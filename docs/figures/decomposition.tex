@@ -30,6 +30,6 @@
       \node[font=\footnotesize, text=fink2, anchor=south] at (axis cs:0.80,0.15) {total, more data: best here};
     \end{axis}
   \end{tikzpicture}
-  \caption{Schematic of Propositions 1 to 4, not data. Per byte coded, the approximation term, which is the hindsight loss, falls as the abstraction is refined and is zero for the finest one. The regret grows with the number of tables, by about $\frac12 \log_2 N$ bits for each symbol a table uses (Proposition 4 with a small $\alpha$), so per byte it shrinks as the amount of data $N$ grows. Their sum is lowest at an intermediate abstraction (dots), and with more data that point moves toward the finest abstraction. This is the pattern of RQ3: coarser groupings win on some small files and on none at $10^7$ bytes.}
+  \caption{Schematic of Propositions 1 to 4, not data. Per byte coded, the approximation term, which is the hindsight loss, falls as the abstraction is refined and is zero for the finest one. The regret grows with the number of tables, by about $\frac12 \log_2 N$ bits for each symbol a table uses (Proposition 4 with a small $\alpha$), so per byte it shrinks as the amount of data $N$ grows. Their sum is lowest at an intermediate abstraction (dots), and with more data that point moves toward the finest abstraction. The results of RQ3 are consistent with this pattern, and Section~\ref{sec:game} tests it where the amount of data can be varied.}
   \label{fig:decomposition}
 \end{figure}
