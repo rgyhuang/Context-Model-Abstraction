@@ -28,6 +28,11 @@ equal-memory comparison with pruning, one file at a time, with a sign test
 and a Wilcoxon signed-rank test over the files. The aggregates above are
 total bits over total bytes, so three large files carry half the weight;
 this shows whether a conclusion depends on that.
+
+Two checks from the code audit (added 2026-12-10 for the write-up): the rank
+correlations of harness.slides between hindsight loss and held-out excess,
+recomputed without the +grow series, and the number of tables k-means built
+against the k it was asked for.
 """
 
 from __future__ import annotations
@@ -389,6 +394,66 @@ def paired_numbers(N: S.Numbers) -> pd.DataFrame:
     return pd.concat(rows)[["order", "kind", "series", "point", "file", "gap", "outside"]]
 
 
+def hindsight_numbers(N: S.Numbers) -> None:
+    """harness.slides' hindsight-vs-held-out rank correlations, with and without the +grow series.
+
+    slides measures each method's held-out excess over none-frozen, the same
+    contexts unshared. A +grow series adds tables for contexts first seen after
+    the split, as none does, and the hindsight loss cannot see that, so none-frozen
+    is the wrong baseline for those series. slides stays as the frozen record.
+    """
+    lines = []
+    for order in (5, 4):
+        for kind in ("text", "binary"):
+            s = S.hindsight_points(order, kind)
+            grow = s["series"].str.contains("+grow", regex=False)
+            parts = []
+            for scope in ("all points", "kmeans", "agglomerative"):
+                rho = []
+                for t in (s, s[~grow]):
+                    t = t if scope == "all points" else t[t["family"] == scope]
+                    rho.append((stats.spearmanr(t["hindsight_bpb"], t["excess_bpb"]).statistic, len(t)))
+                parts.append(f"{scope} {rho[0][0]:+.3f} over {rho[0][1]}, {rho[1][0]:+.3f} over {rho[1][1]} without +grow")
+            lines.append(f"D={order} {kind}: " + "; ".join(parts))
+    N.section("Hindsight loss against held-out excess over none-frozen (Spearman), with and without the +grow "
+              f"series {S.src('m3_d5', 'm3_d4')}")
+    for line in lines:
+        N.add(line)
+
+
+def kmeans_table_numbers(N: S.Numbers) -> None:
+    """How many tables k-means built against the k it was asked for.
+
+    group_contexts splits k across buckets by context count, then caps each
+    bucket at its distinct points, and the groups it cuts go to no other bucket.
+    So a row can have fewer tables than k (and more at small k, where every bucket
+    keeps one). ctc's n_groups and memory are those of the tables built.
+    """
+    names = ("m3_d5", "m3_d4", "m4_kennedy")
+    lines = []
+    for name in names:
+        km = S.raw(name)
+        km = km[(km["clustering"] == "kmeans") & (km["k"] > 0)].copy()
+        km["min_count"] = km["min_count"].fillna(1) if "min_count" in km else 1
+        same = bool((km.groupby(["file", "order", "bucket_L", "k", "min_count"])["n_groups"].nunique() == 1).all())
+        full = km[km["min_count"] == 1]
+        ratio = full["n_groups"] / full["k"]
+        lines.append(f"{name}: {len(full)} k-means rows without the control; {int((ratio < 1).sum())} built fewer "
+                     f"tables than k, down to {ratio.min():.3f} of k; every distance and seed built the same number "
+                     f"of tables at each file, order, L, k and min_count: {same}")
+    df = S.raw("m4_kennedy")
+    for order in (5, 4):
+        km = df[(df["clustering"] == "kmeans") & (df["order"] == order)]
+        built = km.groupby("k")["n_groups"].first()
+        best = km.loc[km["heldout_bpb"].idxmin()]
+        lines.append(f"kennedy.xls D={order}, k-means L=1, k asked: tables built "
+                     + ", ".join(f"{k}: {g}" for k, g in built.items())
+                     + f"; best {best.heldout_bpb:.3f} ({best.distance}, k={best.k}, {best.n_groups} tables)")
+    N.section(f"k-means: tables built against the k asked for {S.src(*names)}")
+    for line in lines:
+        N.add(line)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=S.RESULTS / "post_freeze")
@@ -402,6 +467,8 @@ def main() -> int:
     fig_recall(args.out)
     fig_breakdown(args.out, breakdown_numbers(N))
     paired_numbers(N).to_csv(args.out / "paired_per_file.csv", index=False)
+    hindsight_numbers(N)
+    kmeans_table_numbers(N)
     text = N.render().replace("Numbers quoted in docs/presentation-outline.md, written by harness.slides.",
                               "Post-freeze numbers (2026-11-30 on), written by harness.post_freeze.")
     (args.out / "numbers.txt").write_text(text)
