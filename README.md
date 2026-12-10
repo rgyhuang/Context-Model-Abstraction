@@ -46,6 +46,10 @@ harness/             Python side: corpus list, file loaders, reference model, ex
   plot.py            Plots and rank correlations from a grid CSV
   calibrate.py       Checks the adaptive merge cost against the real model
   m1_check.py        Produces results/m1_check.csv
+  slides.py          The talk's figures and quoted numbers, in results/slides/
+  anatomy.py         Post-freeze: where the kennedy.xls result comes from (results/post_kennedy_*)
+  post_freeze.py     Post-freeze figures and numbers, in results/post_freeze/
+  reference.py       Post-freeze sanity table: ctc beside bzip2, xz, gzip and PPMd (whole file)
   leduc.py           Leduc hold'em with R ranks: CFR+ in an abstraction, exact best response
   game_rq3.py        The game-side check of RQ3: results/game_rq3.csv and results/game/
   tests/             pytest suite (loaders, distances, clustering, reference model vs. ctc,

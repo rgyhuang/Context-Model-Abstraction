@@ -2,7 +2,7 @@
 //! prediction (`model::floored`), split into prefix and suffix. This is what
 //! the coder pays up to rounding, so the real size must match it both ways.
 //!
-//! This is the offline protocol: the reduced structure (M2) is built at the
+//! This is the offline protocol: the reduced structure is built at the
 //! split from prefix counts only, and `heldout_bpb` is measured on the suffix.
 
 use crate::memory::{MemoryModel, MemoryReport};

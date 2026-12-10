@@ -743,7 +743,7 @@ def fig_memory_sensitivity(out: Path, N: Numbers) -> None:
             curve(ax, ctl, AQUA, "prune rare contexts, then group", marker="D")
             curve(ax, prune, ORANGE, "pruning", marker="^")
             ax.plot([depth["mem_mb"]], [depth["heldout_bpb"]], "s", color=INK2, ms=8, zorder=4,
-                    label=f"depth limit D − 1")
+                    label="depth limit D − 1")
             lo = depth["mem_mb"]
             hi = max(prune["mem_mb"].max(), g["mem_mb"].max())
             ax.set_xlim(lo - 0.04 * (hi - lo), hi + 0.06 * (hi - lo))

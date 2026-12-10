@@ -17,9 +17,9 @@ The `ctc` binary and library: the context model, range coder, evaluation and com
 | `src/lib.rs` | Module list and `GIT_REV` |
 | `build.rs` | Sets `CTC_GIT_REV` from `git rev-parse`, adding `-dirty` if any file under `ctc/` is modified or untracked |
 | `tests/roundtrip.rs` | Edge inputs, low-entropy inputs, determinism, no leakage from the suffix, `depth:d` = order d, split extremes, unsupported specs refused |
-| `tests/corpus.rs` | All 25 corpus files at D = 5 with every method, in parallel threads, checking the round trip and both size checks (about 30 s), plus `heldout_bpb` of unshared specs pinned to `results/m1_check.csv`. It fails, rather than skips, if `data/` is missing |
+| `tests/corpus.rs` | All 25 corpus files at D = 5 with every method, in parallel threads, checking the round trip and both size checks (about 40 s), plus `heldout_bpb` of unshared specs pinned to `results/m1_check.csv`. It fails, rather than skips, if `data/` is missing |
 | `tests/reduce.rs` | The identities the root CLAUDE.md requires (identity group and `random:k` at k = n_ctx reproduce `none-frozen`, a collision-free `hash:K` reproduces `none`), hindsight loss against brute force, memory (including the symmetric layout), group-file validation, the escape count by hand, `+partial`, the calibration run |
-| `tests/common/mod.rs` | The shared round-trip check used by both test files |
+| `tests/common/mod.rs` | The shared round-trip check used by the three test files |
 
 
 ## Per-byte data flow
@@ -72,7 +72,7 @@ Encoder and decoder run this same sequence:
   - Build: `cargo build --release --manifest-path ctc/Cargo.toml`
   - Test: `cargo test --manifest-path ctc/Cargo.toml`
   - Before committing: `cargo fmt` and `cargo clippy --all-targets`
-- **Use plain `cargo test`, not `cargo test --release`.** The `test` profile is already opt-level 3 and keeps debug assertions and overflow checks on, and `--release` turns those off. The corpus test takes about 6 s.
+- **Use plain `cargo test`, not `cargo test --release`.** The `test` profile is already opt-level 3 and keeps debug assertions and overflow checks on, and `--release` turns those off. The corpus test takes about 40 s.
 - **No dependencies.** The crate has none: the hasher, argument parser and JSON writer are hand-written. Keep it that way unless a dependency clearly pays for itself, because builds work offline and nothing can change float behaviour underneath.
 - **`git_rev` comes from the build.** Results scripts require it to equal HEAD with no `-dirty`, so commit before producing numbers and rebuild after committing. `build.rs` reruns when `.git/HEAD`, `.git/index`, `.git/refs`, `src/`, `tests/` or `Cargo.toml` change. Any modified or untracked file under `ctc/` marks the build dirty, this file included.
 - **Changes to the model, the floor, the quantizer or `eval`:**

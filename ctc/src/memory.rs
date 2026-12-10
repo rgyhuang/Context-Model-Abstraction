@@ -11,7 +11,8 @@
 //! - `hash:K`: K tables and nothing per context. A pruned context: 0.
 //! - A shared table (group, `random:` group or `hash:` slot) costs
 //!   `shared_table_extra` more, for its escape counter e_g.
-//! - `static_frozen` (off by default; a sensitivity option, Roy 2026-11-12):
+//! - `static_frozen` (off by default; a sensitivity option, docs/progress.md,
+//!   "Resolved 2026-11-12"):
 //!   a frozen ungrouped level (`none-frozen`, pruning) is as static as a
 //!   grouping, so charge its contexts the same static map, `group_check_bits +
 //!   ceil(log2 n)` bits each for n stored contexts, in place of `ctx_bytes`.

@@ -33,8 +33,8 @@ fn corpus_files() -> Vec<PathBuf> {
     files
 }
 
-/// Every memory-saving method on one corpus file, at both pre-registered
-/// orders' primary D = 5, with a grouping that pools contexts arbitrarily.
+/// Every memory-saving method on one corpus file at the primary order D = 5,
+/// with a grouping that pools contexts arbitrarily.
 fn roundtrip_reductions(name: &str, data: &[u8]) {
     let split = split_pos(data.len(), 0.5);
     let snap = prefix_snapshot(data, 5, split);

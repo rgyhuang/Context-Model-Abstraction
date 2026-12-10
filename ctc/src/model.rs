@@ -17,7 +17,8 @@
 //! formula above is unchanged. The Witten-Bell weight u/(N+u) estimates the
 //! novelty rate of one source; a table assembled by selecting contexts on
 //! their observed symbol is not one source, and its u_g badly undercounts
-//! the novelty the data showed (CLAUDE.md, Model; Roy, 2026-11-09). In game
+//! the novelty the data showed (CLAUDE.md, Model; docs/progress.md,
+//! "Resolved 2026-11-09"). In game
 //! terms this is the abstraction's learner, not the abstraction: the
 //! grouping is unchanged, only how the shared table is read.
 //!

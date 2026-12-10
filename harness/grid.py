@@ -58,7 +58,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import subprocess
@@ -267,11 +266,10 @@ def expand_jobs(plan: Plan, f: CorpusFile, order: int, n_ctx: int, n_distinct: i
             points += [(frac_to_k(n_points, fr), fr) for fr in g["fractions"]]
         if int(g.get("k", -1)) == 0:
             points.append((0, None))  # the no-gain stop
-        if not points and clustering != "agglomerative":
-            points = [(frac_to_k(n_points, fr), fr) for fr in plan.fractions]
         if not points:
             points = [(frac_to_k(n_points, fr), fr) for fr in plan.fractions]
-            if distance == "adaptive":  # the no-gain stop is only meaningful when costs can be < 0
+            # The no-gain stop is only meaningful when costs can be < 0.
+            if clustering == "agglomerative" and distance == "adaptive":
                 points.append((0, None))
         for alpha in alphas:
             for k, frac in points:

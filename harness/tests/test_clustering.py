@@ -461,7 +461,7 @@ TEXT = (
 ) * 12
 
 
-def counts_and_eval(binary, tmp_path, order, reduce_spec, data=TEXT):
+def prefix_counts(binary, tmp_path, order, data=TEXT):
     f = tmp_path / "input.bin"
     f.write_bytes(data)
     tsv = tmp_path / "counts.tsv"
@@ -494,7 +494,7 @@ def ctc_eval(binary, f, order, spec):
     ],
 )
 def test_python_hindsight_loss_equals_ctc(ctc_binary, tmp_path, cfg):
-    f, cnt = counts_and_eval(ctc_binary, tmp_path, 3, "none")
+    f, cnt = prefix_counts(ctc_binary, tmp_path, 3)
     labels = group_contexts(cnt.contexts, cnt.counts, cfg)
     groups = tmp_path / "groups.tsv"
     write_groups(groups, cnt.contexts, labels)
@@ -507,7 +507,7 @@ def test_python_hindsight_loss_equals_ctc(ctc_binary, tmp_path, cfg):
 def test_emd_succ_grouping_from_ctc_counts_agrees_with_ctc(ctc_binary, tmp_path):
     """The whole path: order-1 counts from ctc give the ground distance, the
     grouping is a valid group file for the same prefix, and the losses agree."""
-    f, cnt = counts_and_eval(ctc_binary, tmp_path, 3, "none")
+    f, cnt = prefix_counts(ctc_binary, tmp_path, 3)
     tsv1 = tmp_path / "counts1.tsv"
     subprocess.run(
         [str(ctc_binary), "counts", str(f), "--order", "1", "--split", "0.5", "-o", str(tsv1)],
@@ -531,7 +531,7 @@ def test_python_partial_hindsight_equals_ctc(ctc_binary, tmp_path, cfg):
     """Pruning part (Python, from the order D-1 counts) + grouping part = ctc's."""
     noise = np.random.default_rng(1).integers(97, 112, 1500).astype(np.uint8).tobytes()
     data = noise + TEXT
-    f, cnt = counts_and_eval(ctc_binary, tmp_path, 3, "none", data=data)
+    f, cnt = prefix_counts(ctc_binary, tmp_path, 3, data=data)
     parent_tsv = tmp_path / "parent.tsv"
     subprocess.run(
         [str(ctc_binary), "counts", str(f), "--order", "2", "--split", "0.5", "-o", str(parent_tsv)],
@@ -552,7 +552,7 @@ def test_python_partial_hindsight_equals_ctc(ctc_binary, tmp_path, cfg):
 
 
 def test_lossless_group_file_has_zero_loss_in_ctc(ctc_binary, tmp_path):
-    f, cnt = counts_and_eval(ctc_binary, tmp_path, 3, "none")
+    f, cnt = prefix_counts(ctc_binary, tmp_path, 3)
     labels = group_contexts(cnt.contexts, cnt.counts, GroupingConfig("lossless"))
     groups = tmp_path / "lossless.tsv"
     write_groups(groups, cnt.contexts, labels)
