@@ -17,8 +17,8 @@
 //! formula above is unchanged. The Witten-Bell weight u/(N+u) estimates the
 //! novelty rate of one source; a table assembled by selecting contexts on
 //! their observed symbol is not one source, and its u_g badly undercounts
-//! the novelty the data showed (CLAUDE.md, Model; docs/progress.md,
-//! "Resolved 2026-11-09"). In game
+//! the novelty the data showed (CLAUDE.md, Model; docs/writeup.tex,
+//! "Reducing the top order"). In game
 //! terms this is the abstraction's learner, not the abstraction: the
 //! grouping is unchanged, only how the shared table is read.
 //!
@@ -56,8 +56,8 @@ pub const FLOOR: f64 = 1.0 / (1u64 << FLOOR_BITS) as f64;
 /// `eval` charges what the coder pays, up to rounding. The 256 values still sum
 /// to 1 when p does. Without it the blend (no exclusions) gives 0.5–2.8% of
 /// bytes p < 2^-16 on the corpora and real files came out 1–3.6% smaller than
-/// `eval`, by an amount that grows with model confidence (see
-/// docs/progress.md, 2026-11-02).
+/// `eval`, by an amount that grows with model confidence (measured at M1,
+/// before the floor was added; docs/writeup.tex, "The compressor").
 #[inline]
 pub fn floored(p: f64) -> f64 {
     (1.0 - 256.0 * FLOOR) * p + FLOOR

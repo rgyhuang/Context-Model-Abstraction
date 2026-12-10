@@ -255,7 +255,7 @@ If you run long, move slide 12 to backup (saves 0:45) and cut slide 6 to 0:30.
 
 **Say.** The binary aggregate, 1.826 against 1.841, is this file: it is 53% of the binary bytes, and per file grouping is ahead on 1 of 6. But on this file the result is not a lucky setting. It holds over a wide plateau, at both orders, and it beats pruning's best at any memory, so it does not depend on the memory constants. I have not worked out what the groups are.
 
-**Source.** The byte sizes are `ctc check` at commit `2de940178142`, from `docs/progress.md` ("Real files"). The hindsight loss on the plateau is 0.20–0.26 bits per prefix byte (`numbers.txt`).
+**Source.** The byte sizes are `ctc check` at commit `2de940178142`. The hindsight loss on the plateau is 0.20–0.26 bits per prefix byte (`numbers.txt`).
 
 ## 15. How far the conclusions go (1:15)
 
@@ -312,7 +312,7 @@ If you run long, move slide 12 to backup (saves 0:45) and cut slide 6 to 0:30.
 - **Would a stronger compressor change this?** Unknown. A stronger back-off or mixing scheme probably leaves grouping less room.
 - **Does the decoder need the grouping as side information?** It can rebuild it from the decoded first half, because the clustering reads nothing else and is deterministic. The implementation passes it as a file and checks a hash.
 - **Why agglomerative as the headline grouping and not k-means with EMD?** On text they are within 0.007 bpb of each other (2.099 and 2.092 at k = n_distinct/2). Agglomerative yields every k in one run, so it is the one with the full curve and the enwik result.
-- **What did the AI do?** Have `docs/progress.md` open at the AI-use log.
+- **What did the AI do?** Have the report's "Use of AI" section open.
 
 ## Before the talk
 

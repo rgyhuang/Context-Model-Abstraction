@@ -1,10 +1,11 @@
 """Leduc hold'em with R ranks: CFR+ in an abstracted game, exact exploitability in the full one.
 
-The game-side check of RQ3 (docs/progress.md, "Resolved 2026-12-05"). In the
-compressor a coarser abstraction can beat a finer one, and docs/results.md
-argues that the cause is estimation, not the equilibrium-selection pathology
-of Waugh et al. (2009). Here the same question is put to a game that has an
-opponent, where both causes exist and can be told apart.
+The game-side check of RQ3 (docs/writeup.tex, "A check in a game with an
+opponent"). In the compressor a coarser abstraction can beat a finer one, and
+docs/results.md argues that the cause is estimation, not the
+equilibrium-selection pathology of Waugh et al. (2009). Here the same question
+is put to a game that has an opponent, where both causes exist and can be told
+apart.
 
 The game is limit Leduc hold'em (Southey et al. 2005) with R ranks in two
 suits; R = 3 is the standard game. Each player antes 1 and gets one private

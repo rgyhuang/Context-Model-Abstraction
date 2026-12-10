@@ -7,7 +7,9 @@ Usage:
 `run` writes results/game_rq3.csv, one row per solve. `report` reads that
 file only and writes results/game/: numbers.txt (every number the docs
 quote), two figures and the tables behind them. Protocol and predictions
-were fixed before the first run: docs/progress.md, "Pre-registered 2026-12-05".
+were fixed before the first run and committed with this module (668b820); the
+report lists them with their outcomes (docs/writeup.tex, "A check in a game
+with an opponent").
 
 The compressor's RQ3 found that a coarser abstraction can beat a finer one,
 and docs/results.md attributes it to estimation, not to the equilibrium
@@ -65,7 +67,7 @@ WAUGH_TABLE_1 = (("FULL", "FULL", 0.0), ("J.Q.K", "FULL", 55.2), ("JQ.K", "FULL"
 
 @dataclass(frozen=True)
 class Config:
-    """The pre-registered protocol (docs/progress.md, 2026-12-05)."""
+    """The pre-registered protocol (committed in 668b820, before the first run)."""
 
     sizes: tuple[int, ...] = (3, 8)
     samples: tuple[int, ...] = (10, 30, 100, 300, 1000, 3000, 10_000, 30_000, 100_000)

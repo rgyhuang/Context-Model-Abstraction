@@ -46,7 +46,7 @@ bucket_L = 1
 [[grouping]]                     # Forchhammer & Wu's adaptive criterion; every k plus the no-gain stop
 clustering = "agglomerative"
 distance = "adaptive"
-alpha = [0.5, 0.00390625]        # KT, and 1/256 (calibration: see docs/progress.md)
+alpha = [0.5, 0.00390625]        # KT, and 1/256 (calibration: results/m2_calibration_summary.csv)
 bucket_L = 0
 [[grouping]]                     # RQ3: no-gain stop with new contexts added as in `none`
 clustering = "agglomerative"

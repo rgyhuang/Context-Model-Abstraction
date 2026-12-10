@@ -265,8 +265,8 @@ def entropy_bits(n: np.ndarray) -> np.ndarray:
     return (xlogy(total, total) - xlogy(n, n).sum(axis=-1)) / LN2
 
 
-# The adaptive merge cost's default alpha (docs/progress.md, "Resolved
-# 2026-11-09"). At alpha = 1/2 (KT)
+# The adaptive merge cost's default alpha (chosen after the M2 calibration and
+# the first M3 grid; docs/writeup.tex, "Grouping methods"). At alpha = 1/2 (KT)
 # the cost overstates what merging rare contexts saves: it ranks real merges in
 # the wrong direction in the M2 calibration, and is worse at every k in the
 # M3 grid. alpha = 1/2 stays in the configs as the KT reference.
