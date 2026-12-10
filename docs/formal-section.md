@@ -42,7 +42,7 @@ Take the estimator the adaptive merge cost uses, q(x) = (N_g(x) + α)/(N_g + mα
 
 The left side is the adaptive merge cost of CLAUDE.md, and the first bracket is N_g times the weighted Jensen–Shannon divergence. A merge saves bits exactly when the regret it saves is more than the approximation it adds. (Substitute L_α = N·H + r_α.)
 
-**Proposition 4 (how the regret grows).** If a table uses u of the m symbols and the count of each used symbol grows in proportion to N, then
+**Proposition 4 (how the regret grows).** If a table uses u of the m symbols and the count of each used symbol grows in proportion to N, then, as N → ∞ with m fixed,
 
     r_α(n) = ((u − 1)/2 + (m − u)·α)·log2 N + O(1).
 
@@ -54,6 +54,8 @@ Two cases matter here.
 - **α = 1/256:** the multiple is (u − 1)/2 + (256 − u)/256, about (u + 1)/2 on a sparse table. On a table that uses all 256 symbols it is the same 127.5 as KT, with a larger constant.
 
 In numbers (from the test): on the counts (200, 30, 10, 5), KT's regret is 343 bits and α = 1/256's is 41. On a table with 40 of each of the 256 symbols, KT's is 864 bits and α = 1/256's is 2,391.
+
+Proposition 4 is asymptotic, and with m = 256 it is far off at these sizes. For one table of N = 245 bytes, as in the counts above, the leading term alone is 1,012 bits, while the exact value of the game is 298.5 bits (Kontkanen and Myllymäki's recurrence for the NML normalizer, checked against brute force in the test). So KT pays close to the equilibrium payoff on that table, and α = 1/256 pays far less.
 
 **Two consequences.**
 

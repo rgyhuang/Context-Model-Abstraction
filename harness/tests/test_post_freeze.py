@@ -61,5 +61,8 @@ def test_full_run_writes_the_figure_and_numbers(tmp_path, monkeypatch):
     assert text.count("Paired per-file tests") == 2
     assert "D=5 text: all points +0.928 over 91, +0.932 over 88 without +grow" in text
     assert "kennedy.xls D=5, k-means L=1, k asked: tables built" in text and ", 1188: 575;" in text
+    assert "pairwise/adaptive α=0.00390625 L=2 at k=0.5 n_distinct: 2.286 at 13.62 MB" in text
+    assert "kmeans/l2 L=1 at k=0.5 n_distinct: 2.088 at 13.94 MB" in text
+    assert "agglomerative/hindsight L=1 at k=0.03125 n_distinct: 2.284" in text
     paired = pd.read_csv(tmp_path / "paired_per_file.csv")
     assert len(paired) == 2 * len(PF.PAIRED) * 24 and set(paired["order"]) == {4, 5}

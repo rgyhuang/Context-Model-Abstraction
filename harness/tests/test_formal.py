@@ -62,6 +62,33 @@ def test_nml_equalizes_regret_and_no_coder_does_better(m, length):
     assert kt_worst < value + 1.0  # KT is within a bit of the equilibrium here
 
 
+def game_value_bits(m, n):
+    """The one-table game's value, log2 of the multinomial NML normalizer, for any m and n.
+
+    Kontkanen and Myllymaki's (2007) recurrence: C(m + 2) = C(m + 1) + (n / m) C(m),
+    starting from C(1) = 1 and the binomial sum for C(2).
+    """
+    if n == 0 or m == 1:
+        return 0.0
+    c_prev, c = 1.0, sum(math.comb(n, k) * (k / n) ** k * ((n - k) / n) ** (n - k) for k in range(n + 1))
+    for j in range(1, m - 1):
+        c_prev, c = c, c + n / j * c_prev
+    return math.log2(c)
+
+
+def test_game_value_by_recurrence_and_the_worked_example_against_it():
+    """The recurrence equals brute force; at m = 256, N = 245 the value is far below the leading term."""
+    for m, length in [(2, 8), (3, 5), (4, 4), (5, 3)]:
+        seqs = itertools.product(range(m), repeat=length)
+        brute = math.log2(sum(2.0 ** -ml_bits(s, m) for s in seqs))
+        assert game_value_bits(m, length) == pytest.approx(brute, abs=1e-9)
+    value = game_value_bits(M, 245)  # the 245 bytes of the counts (200, 30, 10, 5)
+    assert value == pytest.approx(298.5, abs=0.05)
+    assert (M - 1) / 2 * math.log2(245) == pytest.approx(1011.9, abs=0.05)  # Proposition 4's leading term alone
+    sparse = table(200, 30, 10, 5)
+    assert regret(sparse, 1 / 256) < value < regret(sparse, 0.5)  # 41 < 298.5 < 343
+
+
 # ---------- section 2: what an abstraction costs ----------
 
 

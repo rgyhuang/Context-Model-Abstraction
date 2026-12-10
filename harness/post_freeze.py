@@ -32,7 +32,8 @@ this shows whether a conclusion depends on that.
 Two checks from the code audit (added 2026-12-10 for the write-up): the rank
 correlations of harness.slides between hindsight loss and held-out excess,
 recomputed without the +grow series, and the number of tables k-means built
-against the k it was asked for.
+against the k it was asked for. Points that the final review asked to quote
+(`review_numbers`).
 """
 
 from __future__ import annotations
@@ -454,6 +455,32 @@ def kmeans_table_numbers(N: S.Numbers) -> None:
         N.add(line)
 
 
+def review_numbers(N: S.Numbers) -> None:
+    """Points of the frozen D = 5 grids that the final review of the report asked to quote.
+
+    Pairwise clustering, which ran only with the adaptive cost within buckets of
+    the last two bytes; k-means with L2 beside the headline grouping at the same
+    k; and agglomerative merging with and without buckets at k = n_distinct/32,
+    where less recall wins.
+    """
+    def point(name: str, series: str, pt: str) -> str:
+        s = S.summary(name)
+        r = s[(s["kind"] == "text") & (s["series"] == series) & (s["point"] == pt)]
+        if len(r) != 1:
+            raise ValueError(f"{name}: {series} at k={pt}: {len(r)} rows")
+        r = r.iloc[0]
+        return f"{series} at k={pt} n_distinct: {r.heldout_bpb:.3f} at {r.mem_mb:.2f} MB"
+
+    lines = [point("m3_d5", "pairwise/adaptive α=0.00390625 L=2", "0.5"),
+             point("m3_d5_dist", "kmeans/l2 L=1", "0.5"),
+             point("m3_d5", "agglomerative/hindsight L=1", "0.5"),
+             point("m3_d5", "agglomerative/hindsight L=0", "0.03125"),
+             point("m3_d5", "agglomerative/hindsight L=1", "0.03125")]
+    N.section(f"D=5 text points quoted after the final review {S.src('m3_d5', 'm3_d5_dist')}")
+    for line in lines:
+        N.add(line)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=S.RESULTS / "post_freeze")
@@ -469,6 +496,7 @@ def main() -> int:
     paired_numbers(N).to_csv(args.out / "paired_per_file.csv", index=False)
     hindsight_numbers(N)
     kmeans_table_numbers(N)
+    review_numbers(N)
     text = N.render().replace("Numbers quoted in docs/presentation-outline.md, written by harness.slides.",
                               "Post-freeze numbers (2026-11-30 on), written by harness.post_freeze.")
     (args.out / "numbers.txt").write_text(text)
