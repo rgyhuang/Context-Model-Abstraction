@@ -1,0 +1,35 @@
+% Schematic figure, no data: the cost decomposition of Section 7 (sec:theory).
+% The curves are 0.6(1-x)^2 and c 8^(x-1) with c = 0.8 and 0.12, chosen only for their shapes.
+% To drop it, delete its \input line and the reference to fig:decomposition in writeup.tex.
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+        width=0.8\linewidth, height=6cm,
+        xmin=0, xmax=1, ymin=0, ymax=0.85,
+        axis lines=left, axis line style={faxis},
+        xtick={0,1}, xticklabels={{coarsest\\(one table)}, {finest\\(a table per context)}},
+        xticklabel style={align=center, font=\footnotesize, text=fink2},
+        ytick=\empty,
+        xlabel={abstraction, from coarse to fine}, ylabel={bits per byte},
+        label style={font=\footnotesize, text=fink2},
+        every axis plot/.append style={samples=200, domain=0:1},
+        clip=false,
+      ]
+      \addplot[fblue, line width=1.2pt] {0.6*(1-x)^2};
+      \addplot[fviolet, line width=0.9pt] {0.8*8^(x-1)};
+      \addplot[fviolet, line width=0.9pt, densely dashed] {0.12*8^(x-1)};
+      \addplot[fink, line width=1.8pt] {0.6*(1-x)^2 + 0.8*8^(x-1)};
+      \addplot[fink2, line width=1.8pt, densely dashed] {0.6*(1-x)^2 + 0.12*8^(x-1)};
+      \addplot[only marks, mark=*, mark size=2.4pt, fink] coordinates {(0.505,0.433) (0.848,0.101)};
+
+      \node[font=\footnotesize, text=fblue, anchor=north east] at (axis cs:0.25,0.32) {approximation};
+      \node[font=\footnotesize, text=fviolet, anchor=west] at (axis cs:1.01,0.8) {regret, little data};
+      \node[font=\footnotesize, text=fviolet, anchor=west] at (axis cs:1.01,0.12) {regret, more data};
+      \node[font=\footnotesize, text=fink, anchor=south] at (axis cs:0.505,0.47) {total, little data: best here};
+      \node[font=\footnotesize, text=fink2, anchor=south] at (axis cs:0.80,0.15) {total, more data: best here};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Schematic of Propositions 1 to 4, not data. Per byte coded, the approximation term, which is the hindsight loss, falls as the abstraction is refined and is zero for the finest one. The regret grows with the number of tables, by about $\frac12 \log_2 N$ bits for each symbol a table uses (Proposition 4 with a small $\alpha$), so per byte it shrinks as the amount of data $N$ grows. Their sum is lowest at an intermediate abstraction (dots), and with more data that point moves toward the finest abstraction. This is the pattern of RQ3: coarser groupings win on some small files and on none at $10^7$ bytes.}
+  \label{fig:decomposition}
+\end{figure}

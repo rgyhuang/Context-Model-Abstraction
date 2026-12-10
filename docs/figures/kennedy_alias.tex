@@ -1,0 +1,37 @@
+% Diagram of the aliasing in kennedy.xls (Section 6.3, sec:binary). The bytes are copied from
+% data/canterbury/kennedy.xls: the INTEGER/BOOLERR cell records of row 9, column 200 (first half)
+% and row 200, column 0 (second half), as harness/anatomy.py parses them.
+% To drop it, delete its \input line and the reference to fig:alias in writeup.tex.
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+      byte/.style={draw=faxis, minimum width=6.2mm, minimum height=5.2mm, inner sep=0pt, font=\ttfamily\footnotesize, text=fink2},
+      win/.style={byte, draw=fblue, fill=fbluelight!45, text=fink},
+      nxt/.style={byte, draw=fink, line width=1.1pt, text=fink},
+      brace/.style={decorate, decoration={brace, amplitude=3pt}, fmuted},
+      lab/.style={font=\scriptsize, text=fink2},
+      side/.style={font=\footnotesize, text=fink, align=right, anchor=east},
+    ]
+    % Row 9, column 200, in the first half. Window: offsets 3-7; next byte: offset 8 (format).
+    \foreach \b/\s [count=\i from 0] in {05/byte, 00/byte, 09/byte, 00/win, 09/win, 00/win, c8/win, 00/win, 00/nxt, 03/byte, 03/byte, 00/byte, 01/byte}
+      \node[\s] (a\i) at (0.62*\i, 0) {\b};
+    \node[side] at (-0.5, 0) {First half:\\ row 9, column 200};
+    \foreach \f/\l/\r in {type/0/1, length/2/3, row/4/5, column/6/7, format/8/10, value/11/12}
+      \draw[brace] ([yshift=1pt]a\l.north west) -- node[lab, above=3pt] {\f} ([yshift=1pt]a\r.north east);
+    \node[lab, anchor=west, text=fink] at ([xshift=4pt]a12.east) {next byte: format};
+
+    % Row 200, column 0, in the second half, shifted two bytes so the windows line up. Window: offsets 1-5; next byte: offset 6 (column).
+    \foreach \b/\s [count=\i from 0] in {02/byte, 00/win, 09/win, 00/win, c8/win, 00/win, 00/nxt, 00/byte, 00/byte, 03/byte, 03/byte, 61/byte, 04/byte}
+      \node[\s] (b\i) at (0.62*\i + 1.24, -1.25) {\b};
+    \node[side] at (-0.5, -1.25) {Second half:\\ row 200, column 0};
+    \foreach \f/\l/\r in {type/0/1, length/2/3, row/4/5, column/6/7, format/8/10, value/11/12}
+      \draw[brace] ([yshift=-1pt]b\r.south east) -- node[lab, below=3pt] {\f} ([yshift=-1pt]b\l.south west);
+    \node[lab, anchor=west, text=fink] at ([xshift=4pt]b12.east) {next byte: column};
+
+    \foreach \i/\j in {3/1, 4/2, 5/3, 6/4, 7/5}
+      \draw[fblue, line width=0.7pt] (a\i.south) -- (b\j.north);
+    \node[lab, text=fblue, anchor=west] at ([xshift=6pt, yshift=-0.36cm]a7.south east) {the same five bytes};
+  \end{tikzpicture}
+  \caption{The aliasing behind grouping's lead on \file{kennedy.xls}, in real bytes from the file. A cell record is 13 bytes: type, length, row, column, format and value, with two-byte fields stored low byte first. The order-5 context of a column byte is the high byte of the type, the length and the row, so it is the same for every cell of a row. In row 9 the length and the row are both \texttt{09 00}. The five bytes before the format byte of column 200 (top, blue) therefore equal the five bytes before the column byte of every cell of row 200 (bottom). A bold box is the byte that follows each blue context. The first half saw that context once, followed by a format byte. In the second half it is followed by column numbers, and through it they reach the column table that the grouping built.}
+  \label{fig:alias}
+\end{figure}

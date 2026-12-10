@@ -1,0 +1,57 @@
+% Schematic figure, no data: the analogy of Section 3 (sec:analogy).
+% To drop it, delete its \input line and the reference to fig:analogy in writeup.tex.
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+      font=\footnotesize,
+      hist/.style={draw=faxis, rounded corners=2pt, inner sep=2.5pt, minimum width=3.1cm, minimum height=4.6mm, text=fink2},
+      iset/.style={draw=fink2, rounded corners=3pt, inner sep=3pt, minimum width=2.5cm, align=center, text=fink},
+      abst/.style={draw=fblue, very thick, rounded corners=4pt, inner sep=4pt, align=center, text width=3.3cm, text=fink},
+      parent/.style={draw=fmuted, dashed, rounded corners=3pt, inner sep=3pt, minimum width=1.4cm, align=center, text=fink},
+      to/.style={-{Stealth[length=4pt]}, fmuted},
+      back/.style={-{Stealth[length=4pt]}, fmuted, dashed},
+      head/.style={font=\footnotesize\bfseries, text=fink, align=center},
+      side/.style={font=\small\bfseries, text=fink, rotate=90},
+    ]
+    % Column heads
+    \node[head] at (0, 0.75) {History};
+    \node[head] at (4.0, 0.75) {Information set};
+    \node[head] at (7.5, 0.75) {Coarser fallback};
+    \node[head] at (11.2, 0.75) {Abstraction};
+
+    % Poker
+    \node[side] at (-2.35, -0.9) {Poker solver};
+    \node[hist] (h1) at (0, 0)     {J, opponent Q, raise};
+    \node[hist] (h2) at (0, -0.55) {J, opponent K, raise};
+    \node[hist] (h3) at (0, -1.25) {Q, opponent J, raise};
+    \node[hist] (h4) at (0, -1.8)  {Q, opponent K, raise};
+    \node[iset] (i1) at (4.0, -0.275) {own card J, raise};
+    \node[iset] (i2) at (4.0, -1.525) {own card Q, raise};
+    \node[text=fmuted] at (7.5, -0.9) {none};
+    \node[abst] (b1) at (11.2, -0.9) {bucket \{J, Q\}, raise:\\ one strategy};
+    \foreach \h/\i in {h1/i1, h2/i1, h3/i2, h4/i2} \draw[to] (\h.east) -- (\i.west);
+    \draw[to] (i1.east) -- (b1.west);
+    \draw[to] (i2.east) -- (b1.west);
+
+    \draw[faxis, dashed] (-2.6, -2.35) -- (12.7, -2.35);
+
+    % Compressor
+    \node[side] at (-2.35, -3.85) {Compressor};
+    \node[hist] (h5) at (0, -2.95) {\texttt{\ldots saw the cat}};
+    \node[hist] (h6) at (0, -3.5)  {\texttt{\ldots fed a cat}};
+    \node[hist] (h7) at (0, -4.2)  {\texttt{\ldots on the hat}};
+    \node[hist] (h8) at (0, -4.75) {\texttt{\ldots my old hat}};
+    \node[iset] (c1) at (4.0, -3.225) {context \texttt{\textvisiblespace cat}};
+    \node[iset] (c2) at (4.0, -4.475) {context \texttt{\textvisiblespace hat}};
+    \node[parent] (p1) at (7.5, -2.85) {parent \texttt{cat}};
+    \node[parent] (p2) at (7.5, -4.85) {parent \texttt{hat}};
+    \node[abst] (g1) at (11.2, -3.85) {group \{\texttt{\textvisiblespace cat}, \texttt{\textvisiblespace hat}\}:\\ one count table};
+    \foreach \h/\c in {h5/c1, h6/c1, h7/c2, h8/c2} \draw[to] (\h.east) -- (\c.west);
+    \draw[back] (c1.east) -- (p1.west);
+    \draw[back] (c2.east) -- (p2.west);
+    \draw[to] (c1.east) -- (g1.west);
+    \draw[to] (c2.east) -- (g1.west);
+  \end{tikzpicture}
+  \caption{Schematic of the analogy, with made-up examples. A poker player's information set holds the histories that differ only in what the player cannot see, and an abstraction lets similar information sets share one strategy. A context of $D$ bytes (here $D = 4$, and \textvisiblespace\ is a space) holds the histories that end in the same $D$ bytes, and a grouping lets contexts with similar next-byte counts share one count table. Only the compressor has a coarser fallback (dashed): every context blends with its parent, the context one byte shorter, whether or not it is grouped.}
+  \label{fig:analogy}
+\end{figure}

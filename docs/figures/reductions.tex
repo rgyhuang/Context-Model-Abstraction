@@ -1,0 +1,94 @@
+% Schematic figure, no data: what each method does to the top order (Section 4.2).
+% To drop it, delete its \input line and the reference to fig:reductions in writeup.tex.
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+      font=\footnotesize,
+      par/.style={circle, draw=fmuted, fill=white, minimum size=6.2mm, inner sep=0pt, text=fink2},
+      ctx/.style={circle, draw=fink2, fill=#1, minimum size=6.2mm, inner sep=0pt, text=fink},
+      gone/.style={circle, draw=fmuted, densely dotted, fill=white, minimum size=6.2mm, inner sep=0pt, text=fmuted},
+      tab/.style={rectangle, draw=#1, fill=#1!18, line width=0.9pt, minimum width=5.2mm, minimum height=7mm, inner sep=0pt},
+      tree/.style={fmuted, line width=0.6pt},
+      use/.style={-{Stealth[length=3.5pt]}, #1, line width=0.8pt},
+      title/.style={font=\footnotesize\bfseries, text=fink},
+      cost/.style={font=\scriptsize, text=fink2, align=center},
+    ]
+    % One panel: parents u, v; children s1..s4 with fills for their next-byte counts.
+    \newcommand{\redparents}[1]{%
+      \node[par] (u#1) at (0.85, 2.55) {$u$};
+      \node[par] (v#1) at (2.75, 2.55) {$v$};
+    }
+    \newcommand{\redtree}[1]{%
+      \draw[tree] (u#1) -- (s1#1); \draw[tree] (u#1) -- (s2#1);
+      \draw[tree] (v#1) -- (s3#1); \draw[tree] (v#1) -- (s4#1);
+    }
+
+    % (a) Unbounded
+    \begin{scope}[xshift=0cm]
+      \node[title] at (1.8, 3.3) {(a) Unbounded or frozen};
+      \redparents{a}
+      \node[ctx=fsimA] (s1a) at (0.35, 1.45) {$s_1$};
+      \node[ctx=fsimB] (s2a) at (1.35, 1.45) {$s_2$};
+      \node[ctx=fsimA] (s3a) at (2.25, 1.45) {$s_3$};
+      \node[ctx=fsimB] (s4a) at (3.25, 1.45) {$s_4$};
+      \redtree{a}
+      \foreach \i/\x in {1/0.35, 2/1.35, 3/2.25, 4/3.25} {
+        \node[tab=fink2] (ta\i) at (\x, 0.15) {};
+        \draw[use=fink2] (s\i a) -- (ta\i);
+      }
+      \node[cost] at (1.8, -0.55) {4 keys, 4 tables};
+    \end{scope}
+
+    % (b) Pruning
+    \begin{scope}[xshift=4.15cm]
+      \node[title] at (1.8, 3.3) {(b) Pruning};
+      \redparents{b}
+      \node[ctx=fsimA] (s1b) at (0.35, 1.45) {$s_1$};
+      \node[gone] (s2b) at (1.35, 1.45) {$s_2$};
+      \node[ctx=fsimA] (s3b) at (2.25, 1.45) {$s_3$};
+      \node[gone] (s4b) at (3.25, 1.45) {$s_4$};
+      \redtree{b}
+      \draw[use=forange, densely dashed] (s2b) -- (ub);
+      \draw[use=forange, densely dashed] (s4b) -- (vb);
+      \foreach \i/\x in {1/0.35, 3/2.25} {
+        \node[tab=forange] (tb\i) at (\x, 0.15) {};
+        \draw[use=forange] (s\i b) -- (tb\i);
+      }
+      \node[cost] at (1.8, -0.55) {2 keys, 2 tables};
+    \end{scope}
+
+    % (c) Hashing
+    \begin{scope}[xshift=8.3cm]
+      \node[title] at (1.8, 3.3) {(c) Hashing, $K = 2$};
+      \redparents{c}
+      \node[ctx=fsimA] (s1c) at (0.35, 1.45) {$s_1$};
+      \node[ctx=fsimB] (s2c) at (1.35, 1.45) {$s_2$};
+      \node[ctx=fsimA] (s3c) at (2.25, 1.45) {$s_3$};
+      \node[ctx=fsimB] (s4c) at (3.25, 1.45) {$s_4$};
+      \redtree{c}
+      \node[tab=fmuted] (k1) at (1.1, 0.15) {};
+      \node[tab=fmuted] (k2) at (2.5, 0.15) {};
+      \draw[use=fmuted] (s1c) -- (k1); \draw[use=fmuted] (s4c) -- (k1);
+      \draw[use=fmuted] (s2c) -- (k2); \draw[use=fmuted] (s3c) -- (k2);
+      \node[cost] at (1.8, -0.55) {no keys, 2 tables};
+    \end{scope}
+
+    % (d) Grouping
+    \begin{scope}[xshift=12.45cm]
+      \node[title] at (1.8, 3.3) {(d) Grouping, $k = 2$};
+      \redparents{d}
+      \node[ctx=fsimA] (s1d) at (0.35, 1.45) {$s_1$};
+      \node[ctx=fsimB] (s2d) at (1.35, 1.45) {$s_2$};
+      \node[ctx=fsimA] (s3d) at (2.25, 1.45) {$s_3$};
+      \node[ctx=fsimB] (s4d) at (3.25, 1.45) {$s_4$};
+      \redtree{d}
+      \node[tab=fblue] (gA) at (1.1, 0.15) {};
+      \node[tab=fblue] (gB) at (2.5, 0.15) {};
+      \draw[use=fblue] (s1d) -- (gA); \draw[use=fblue] (s3d) -- (gA);
+      \draw[use=fblue] (s2d) -- (gB); \draw[use=fblue] (s4d) -- (gB);
+      \node[cost] at (1.8, -0.55) {4 map entries, 2 tables};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Schematic of what each method keeps at the top order. The circles $u$ and $v$ are contexts of order $D-1$, which every method keeps, and $s_1$ to $s_4$ are their children of order $D$. A child's fill stands for its next-byte counts, so $s_1$ and $s_3$ predict alike. Grey lines are the blend: every order-$D$ context is mixed with its own parent. Boxes are count tables. (a) Every context has its own table and a stored key of 8 bytes. (b) Pruning drops $s_2$ and $s_4$, which then use their parent alone, and stores nothing for them. (c) Hashing sends each context to one of $K$ tables by its hash, so unrelated contexts share a table, and stores no keys. (d) Grouping sends contexts with similar counts to one shared table, and random groups do the same with groups drawn at random. A grouped context still blends with its own parent, and the map from a context to its group costs $8 + \lceil \log_2 k \rceil$ bits for every context.}
+  \label{fig:reductions}
+\end{figure}
