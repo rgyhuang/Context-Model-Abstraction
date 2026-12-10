@@ -32,6 +32,6 @@
       \draw[fblue, line width=0.7pt] (a\i.south) -- (b\j.north);
     \node[lab, text=fblue, anchor=west] at ([xshift=6pt, yshift=-0.36cm]a7.south east) {the same five bytes};
   \end{tikzpicture}
-  \caption{The aliasing behind grouping's lead on \file{kennedy.xls}, in real bytes from the file. A cell record is 13 bytes: type, length, row, column, format and value, with two-byte fields stored low byte first. The order-5 context of a column byte is the high byte of the type, the length and the row, so it is the same for every cell of a row. In row 9 the length and the row are both \texttt{09 00}. The five bytes before the format byte of column 200 (top, blue) therefore equal the five bytes before the column byte of every cell of row 200 (bottom). A bold box is the byte that follows each blue context. The first half saw that context once, followed by a format byte. In the second half it is followed by column numbers, and through it they reach the column table that the grouping built.}
+  \caption{One alias in \file{kennedy.xls}, in real bytes from the file; two-byte fields are stored low byte first. The five bytes before the format byte of row 9, column 200 (top, blue) equal the five bytes before the column byte of every cell of row 200 (bottom). A bold box is the byte that follows each blue context.}
   \label{fig:alias}
 \end{figure}
