@@ -159,3 +159,11 @@ m3_d4: 1350 k-means rows without the control; 315 built fewer tables than k, dow
 m4_kennedy: 84 k-means rows without the control; 48 built fewer tables than k, down to 0.484 of k; every distance and seed built the same number of tables at each file, order, L, k and min_count: True
 kennedy.xls D=5, k-means L=1, k asked: tables built 273: 273, 297: 297, 356: 356, 446: 405, 594: 405, 891: 470, 1188: 575; best 1.934 (kl, k=1188, 575 tables)
 kennedy.xls D=4, k-means L=1, k asked: tables built 248: 250, 270: 270, 324: 324, 405: 403, 540: 429, 810: 568, 1080: 704; best 1.938 (kl, k=1080, 704 tables)
+
+D=5 text points quoted after the final review [m3_d5.csv @ 2de940178142, m3_d5_dist.csv @ 2de940178142]
+-------------------------------------------------------------------------------------------------------
+pairwise/adaptive α=0.00390625 L=2 at k=0.5 n_distinct: 2.286 at 13.62 MB
+kmeans/l2 L=1 at k=0.5 n_distinct: 2.088 at 13.94 MB
+agglomerative/hindsight L=1 at k=0.5 n_distinct: 2.099 at 14.03 MB
+agglomerative/hindsight L=0 at k=0.03125 n_distinct: 2.147 at 12.86 MB
+agglomerative/hindsight L=1 at k=0.03125 n_distinct: 2.284 at 12.85 MB
