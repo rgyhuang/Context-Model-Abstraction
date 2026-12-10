@@ -144,3 +144,18 @@ binary agglomerative/hindsight L=1 at k=1.0 n_distinct (its best aggregate point
 binary agglomerative/hindsight L=2 at k=6.0 n_distinct (its best aggregate point): behind pruning on 4 of 6 files; mean gap +0.0104 bpb, median +0.0026; sign test p=0.69, Wilcoxon p=0.31; 4 files outside pruning's memory range; ahead on geo (-0.004), sum (-0.001)
 binary agglomerative/parent L=1 +drop at k=32.0 n_distinct (its best aggregate point): behind pruning on 3 of 6 files; mean gap +0.0011 bpb, median -0.0022; sign test p=1, Wilcoxon p=0.84; 0 files outside pruning's memory range; ahead on geo (-0.005), kennedy.xls (-0.021), sum (-0.010)
 binary agglomerative/parent L=2 +drop at k=3.0 n_distinct (its best aggregate point): behind pruning on 4 of 6 files; mean gap +0.0105 bpb, median +0.0033; sign test p=0.69, Wilcoxon p=0.56; 1 files outside pruning's memory range; ahead on geo (-0.028), sum (-0.011)
+
+Hindsight loss against held-out excess over none-frozen (Spearman), with and without the +grow series [m3_d5.csv @ 2de940178142, m3_d4.csv @ 2de940178142]
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+D=5 text: all points +0.928 over 91, +0.932 over 88 without +grow; kmeans +0.998 over 18, +0.998 over 18 without +grow; agglomerative +0.904 over 28, +0.902 over 26 without +grow
+D=5 binary: all points +0.755 over 91, +0.745 over 88 without +grow; kmeans +1.000 over 18, +1.000 over 18 without +grow; agglomerative +0.818 over 28, +0.891 over 26 without +grow
+D=4 text: all points +0.975 over 91, +0.975 over 88 without +grow; kmeans +0.992 over 18, +0.992 over 18 without +grow; agglomerative +0.975 over 28, +0.982 over 26 without +grow
+D=4 binary: all points +0.844 over 91, +0.852 over 88 without +grow; kmeans +0.996 over 18, +0.996 over 18 without +grow; agglomerative +0.817 over 28, +0.893 over 26 without +grow
+
+k-means: tables built against the k asked for [m3_d5.csv @ 2de940178142, m3_d4.csv @ 2de940178142, m4_kennedy.csv @ 70fe5c1cd666]
+---------------------------------------------------------------------------------------------------------------------------------
+m3_d5: 1350 k-means rows without the control; 270 built fewer tables than k, down to 0.941 of k; every distance and seed built the same number of tables at each file, order, L, k and min_count: True
+m3_d4: 1350 k-means rows without the control; 315 built fewer tables than k, down to 0.849 of k; every distance and seed built the same number of tables at each file, order, L, k and min_count: True
+m4_kennedy: 84 k-means rows without the control; 48 built fewer tables than k, down to 0.484 of k; every distance and seed built the same number of tables at each file, order, L, k and min_count: True
+kennedy.xls D=5, k-means L=1, k asked: tables built 273: 273, 297: 297, 356: 356, 446: 405, 594: 405, 891: 470, 1188: 575; best 1.934 (kl, k=1188, 575 tables)
+kennedy.xls D=4, k-means L=1, k asked: tables built 248: 250, 270: 270, 324: 324, 405: 403, 540: 429, 810: 568, 1080: 704; best 1.938 (kl, k=1080, 704 tables)
