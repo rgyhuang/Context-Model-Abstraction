@@ -16,3 +16,7 @@ __pycache__/
 .DS_Store
 # grid work files (counts and group files; reproducible from the CSVs)
 work/
+# private working notes and the built report (kept locally, not tracked)
+docs/progress.md
+docs/handoff-2026-11-09.md
+docs/writeup.pdf

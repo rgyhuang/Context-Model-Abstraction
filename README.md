@@ -14,7 +14,7 @@ The compressor is a test bed for abstraction methods, not a competitor to PPMd o
 
 ## Status
 
-Milestones M1, M2 and M3 (P0) are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, the Python distances and clustering, and the grid and plots on Calgary and Canterbury at D = 5 and D = 4. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M4 is done except online regrouping in the encoder, which was not built: memory-model sensitivity, a fine k sweep on kennedy.xls, an EMD with a learned ground distance, and enwik7. Results were frozen on 2026-11-13: [`docs/results.md`](docs/results.md) has one paragraph per research question, [`docs/presentation-outline.md`](docs/presentation-outline.md) the talk, and `python -m harness.slides` rebuilds the talk's figures and every quoted number in `results/slides/`. Two rounds of post-freeze work followed and are labelled as such wherever cited. On 2026-11-30: where the kennedy.xls result comes from, a merge cost measured against the parent, the recall sweep and the memory breakdown (`results/post_*`). On 2026-12-05: a check of RQ3's reading in a game with an opponent, Leduc hold'em solved with CFR+ in abstractions built by the project's clustering code (`results/game_rq3.csv`, `results/game/`), and [`docs/formal-section.md`](docs/formal-section.md), which states coding as a zero-sum game against nature. The running log, with open questions, decisions and results, is [`docs/progress.md`](docs/progress.md). The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
+Milestones M1, M2 and M3 (P0) are done. They cover the context model, the range coder, the command-line tool, the memory model, every baseline, grouping from a file, the Python distances and clustering, and the grid and plots on Calgary and Canterbury at D = 5 and D = 4. All 25 corpus files round-trip under every method, and each compressed size is within 1% + 16 bytes of the model's ideal code length. M4 is done except online regrouping in the encoder, which was not built: memory-model sensitivity, a fine k sweep on kennedy.xls, an EMD with a learned ground distance, and enwik7. Results were frozen on 2026-11-13: [`docs/results.md`](docs/results.md) has one paragraph per research question, [`docs/presentation-outline.md`](docs/presentation-outline.md) the talk, and `python -m harness.slides` rebuilds the talk's figures and every quoted number in `results/slides/`. Two rounds of post-freeze work followed and are labelled as such wherever cited. On 2026-11-30: where the kennedy.xls result comes from, a merge cost measured against the parent, the recall sweep and the memory breakdown (`results/post_*`). On 2026-12-05: a check of RQ3's reading in a game with an opponent, Leduc hold'em solved with CFR+ in abstractions built by the project's clustering code (`results/game_rq3.csv`, `results/game/`), and [`docs/formal-section.md`](docs/formal-section.md), which states coding as a zero-sum game against nature. The full plan and milestones are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Repository layout
 
@@ -64,8 +64,7 @@ docs/
   proposal.tex       The approved project proposal
   results.md         The frozen results, one paragraph per research question
   formal-section.md  Coding as a zero-sum game against nature; what an abstraction costs
-  writeup.tex, .pdf  The final report (draft of 2026-12-05); build: cd docs && latexmk -pdf writeup.tex
-  progress.md        Running log: open questions, decisions, results, AI-use log
+  writeup.tex        The final report; build the PDF with: cd docs && latexmk -pdf writeup.tex
 ```
 
 `ctc/`, `harness/`, `results/` and `docs/` each have their own `CLAUDE.md`, with working notes for AI agents in that part of the repository.
@@ -144,4 +143,4 @@ Text and binary files are reported separately. The binary files are geo, obj1, o
 
 ## AI use
 
-This course allows AI tools if their use is declared. Parts of this repository were written with AI coding agents. [`docs/progress.md`](docs/progress.md) keeps a per-session log of what each agent built.
+This course allows AI tools if their use is declared. Parts of this repository were written with AI coding agents. The report's "Use of AI" section (`docs/writeup.tex`) declares what they did.
